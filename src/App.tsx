@@ -55,6 +55,7 @@ export default function App() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [isConfigured, setIsConfigured] = useState(true);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -75,12 +76,23 @@ export default function App() {
         statsRes.json()
       ]);
 
-      console.log("Fetched members:", membersData);
-      console.log("Fetched transactions:", transactionsData);
+      // Check if any response indicates missing configuration
+      if (membersData.error?.includes("SUPABASE_URL") || statsData.error?.includes("SUPABASE_URL")) {
+        setIsConfigured(false);
+        return;
+      }
 
-      setMembers(membersData);
-      setTransactions(transactionsData);
-      setStats(statsData);
+      setIsConfigured(true);
+
+      if (Array.isArray(membersData)) {
+        setMembers(membersData);
+      }
+      if (Array.isArray(transactionsData)) {
+        setTransactions(transactionsData);
+      }
+      if (statsData && !statsData.error) {
+        setStats(statsData);
+      }
     } catch (error) {
       console.error("Error fetching data:", error);
     } finally {
@@ -147,6 +159,33 @@ export default function App() {
     return (
       <div className="flex h-screen items-center justify-center bg-stone-50">
         <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+      </div>
+    );
+  }
+
+  if (!isConfigured) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-stone-50 p-4">
+        <div className="max-w-md w-full rounded-2xl border border-stone-200 bg-white p-8 shadow-sm text-center">
+          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
+            <Wallet className="h-8 w-8 text-emerald-600" />
+          </div>
+          <h2 className="mb-2 text-2xl font-bold text-stone-900">Setup Required</h2>
+          <p className="mb-8 text-stone-500">
+            Please add your <code className="bg-stone-100 px-1 rounded">SUPABASE_URL</code> and <code className="bg-stone-100 px-1 rounded">SUPABASE_ANON_KEY</code> to the environment variables to start tracking your finances.
+          </p>
+          <div className="space-y-4">
+            <div className="text-left text-sm">
+              <p className="font-semibold text-stone-700 mb-1">How to fix:</p>
+              <ol className="list-decimal list-inside space-y-2 text-stone-500">
+                <li>Go to your Supabase Dashboard</li>
+                <li>Copy Project URL and Anon Key</li>
+                <li>Add them to the <strong>Secrets</strong> panel in AI Studio</li>
+                <li>The app will refresh automatically</li>
+              </ol>
+            </div>
+          </div>
+        </div>
       </div>
     );
   }

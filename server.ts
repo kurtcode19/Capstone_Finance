@@ -1,38 +1,29 @@
 import express from "express";
 import { createServer as createViteServer } from "vite";
-import Database from "better-sqlite3";
+import { createClient } from "@supabase/supabase-js";
 import path from "path";
 import { fileURLToPath } from "url";
+import dotenv from "dotenv";
+
+dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const db = new Database("finance.db");
+// Supabase Configuration
+let supabaseClient: any = null;
 
-// Initialize database
-db.exec(`
-  CREATE TABLE IF NOT EXISTS members (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL UNIQUE
-  );
+function getSupabase() {
+  if (!supabaseClient) {
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
 
-  CREATE TABLE IF NOT EXISTS transactions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    member_id INTEGER,
-    type TEXT NOT NULL CHECK(type IN ('contribution', 'expense')),
-    amount REAL NOT NULL,
-    category TEXT NOT NULL,
-    date TEXT NOT NULL,
-    description TEXT,
-    FOREIGN KEY (member_id) REFERENCES members(id)
-  );
-`);
-
-// Seed initial members if empty
-const memberCount = db.prepare("SELECT COUNT(*) as count FROM members").get() as { count: number };
-if (memberCount.count === 0) {
-  const insertMember = db.prepare("INSERT INTO members (name) VALUES (?)");
-  ["Member 1", "Member 2", "Member 3"].forEach(name => insertMember.run(name));
+    if (!supabaseUrl || !supabaseAnonKey) {
+      throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY are required. Please add them to your environment variables.");
+    }
+    supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
+  }
+  return supabaseClient;
 }
 
 async function startServer() {
@@ -42,84 +33,171 @@ async function startServer() {
   app.use(express.json());
 
   // API Routes
-  app.get("/api/members", (req, res) => {
-    const members = db.prepare("SELECT * FROM members").all();
-    res.json(members);
+  app.get("/api/members", async (req, res) => {
+    try {
+      const { data, error } = await getSupabase()
+        .from("members")
+        .select("*")
+        .order("name");
+      
+      if (error) return res.status(500).json({ error: error.message });
+      res.json(data);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
-  app.post("/api/members", (req, res) => {
+  app.post("/api/members", async (req, res) => {
     const { name } = req.body;
     try {
-      const info = db.prepare("INSERT INTO members (name) VALUES (?)").run(name);
-      res.json({ id: info.lastInsertRowid, name });
-    } catch (err) {
-      res.status(400).json({ error: "Member already exists" });
+      const { data, error } = await getSupabase()
+        .from("members")
+        .insert([{ name }])
+        .select()
+        .single();
+      
+      if (error) return res.status(400).json({ error: error.message });
+      res.json(data);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
     }
   });
 
-  app.delete("/api/members/:id", (req, res) => {
+  app.delete("/api/members/:id", async (req, res) => {
     const { id } = req.params;
-    console.log(`Deleting member ID: ${id}`);
     try {
-      const deleteMember = db.transaction(() => {
-        db.prepare("UPDATE transactions SET member_id = NULL WHERE member_id = ?").run(id);
-        db.prepare("DELETE FROM members WHERE id = ?").run(id);
-      });
-      deleteMember();
+      const supabase = getSupabase();
+      await supabase
+        .from("transactions")
+        .update({ member_id: null })
+        .eq("member_id", id);
+
+      const { error } = await supabase
+        .from("members")
+        .delete()
+        .eq("id", id);
+      
+      if (error) throw error;
       res.json({ success: true });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Delete member error:", err);
-      res.status(500).json({ error: "Failed to delete member" });
+      res.status(500).json({ error: err.message });
     }
   });
 
-  app.get("/api/transactions", (req, res) => {
-    const transactions = db.prepare(`
-      SELECT t.*, m.name as member_name 
-      FROM transactions t 
-      LEFT JOIN members m ON t.member_id = m.id 
-      ORDER BY date DESC
-    `).all();
-    res.json(transactions);
-  });
-
-  app.post("/api/transactions", (req, res) => {
-    const { member_id, type, amount, category, date, description } = req.body;
-    const info = db.prepare(`
-      INSERT INTO transactions (member_id, type, amount, category, date, description)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(member_id || null, type, amount, category, date, description);
-    res.json({ id: info.lastInsertRowid, ...req.body });
-  });
-
-  app.delete("/api/transactions/:id", (req, res) => {
-    const { id } = req.params;
-    console.log(`Deleting transaction ID: ${id}`);
+  app.get("/api/transactions", async (req, res) => {
     try {
-      db.prepare("DELETE FROM transactions WHERE id = ?").run(id);
-      res.json({ success: true });
-    } catch (err) {
-      console.error("Delete transaction error:", err);
-      res.status(500).json({ error: "Failed to delete transaction" });
+      const { data, error } = await getSupabase()
+        .from("transactions")
+        .select(`
+          *,
+          members (
+            name
+          )
+        `)
+        .order("date", { ascending: false });
+      
+      if (error) return res.status(500).json({ error: error.message });
+
+      const transactions = data.map((t: any) => ({
+        ...t,
+        member_name: t.members?.name || null
+      }));
+
+      res.json(transactions);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
     }
   });
 
-  app.get("/api/stats", (req, res) => {
-    const totalContributions = db.prepare("SELECT SUM(amount) as total FROM transactions WHERE type = 'contribution'").get() as { total: number };
-    const totalExpenses = db.prepare("SELECT SUM(amount) as total FROM transactions WHERE type = 'expense'").get() as { total: number };
-    const memberStats = db.prepare(`
-      SELECT m.name, SUM(t.amount) as total_contribution
-      FROM members m
-      LEFT JOIN transactions t ON m.id = t.member_id AND t.type = 'contribution'
-      GROUP BY m.id
-    `).all();
+  app.post("/api/transactions", async (req, res) => {
+    const { member_id, type, amount, category, date, description } = req.body;
+    try {
+      const { data, error } = await getSupabase()
+        .from("transactions")
+        .insert([{ 
+          member_id: member_id || null, 
+          type, 
+          amount, 
+          category, 
+          date, 
+          description 
+        }])
+        .select()
+        .single();
+      
+      if (error) return res.status(400).json({ error: error.message });
+      res.json(data);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
 
-    res.json({
-      totalContributions: totalContributions.total || 0,
-      totalExpenses: totalExpenses.total || 0,
-      balance: (totalContributions.total || 0) - (totalExpenses.total || 0),
-      memberStats
-    });
+  app.delete("/api/transactions/:id", async (req, res) => {
+    const { id } = req.params;
+    try {
+      const { error } = await getSupabase()
+        .from("transactions")
+        .delete()
+        .eq("id", id);
+      
+      if (error) return res.status(500).json({ error: error.message });
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/stats", async (req, res) => {
+    try {
+      const supabase = getSupabase();
+      const { data: transactions, error: tError } = await supabase
+        .from("transactions")
+        .select("type, amount, member_id, members(name)");
+
+      if (tError) throw tError;
+
+      const { data: members, error: mError } = await supabase
+        .from("members")
+        .select("id, name");
+
+      if (mError) throw mError;
+
+      let totalContributions = 0;
+      let totalExpenses = 0;
+      const memberStatsMap: Record<string, number> = {};
+
+      // Initialize member stats
+      members.forEach(m => {
+        memberStatsMap[m.name] = 0;
+      });
+
+      transactions.forEach((t: any) => {
+        if (t.type === 'contribution') {
+          totalContributions += Number(t.amount);
+          if (t.members?.name) {
+            memberStatsMap[t.members.name] = (memberStatsMap[t.members.name] || 0) + Number(t.amount);
+          }
+        } else {
+          totalExpenses += Number(t.amount);
+        }
+      });
+
+      const memberStats = Object.entries(memberStatsMap).map(([name, total_contribution]) => ({
+        name,
+        total_contribution
+      }));
+
+      res.json({
+        totalContributions,
+        totalExpenses,
+        balance: totalContributions - totalExpenses,
+        memberStats
+      });
+    } catch (err: any) {
+      console.error("Stats error:", err);
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // Vite middleware for development
