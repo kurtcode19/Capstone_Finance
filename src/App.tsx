@@ -8,7 +8,10 @@ import {
   TrendingDown, 
   Wallet,
   Loader2,
-  Trash2
+  Trash2,
+  LogOut,
+  User,
+  LogIn
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { 
@@ -19,11 +22,14 @@ import {
   CartesianGrid, 
   Tooltip, 
   ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell
 } from "recharts";
 import { format } from "date-fns";
+import { createClient, User as SupabaseUser } from "@supabase/supabase-js";
+
+// Initialize Supabase client for Auth
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "";
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 type Member = {
   id: number;
@@ -39,6 +45,7 @@ type Transaction = {
   category: string;
   date: string;
   description: string;
+  created_by_email: string | null;
 };
 
 type Stats = {
@@ -56,13 +63,31 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [isConfigured, setIsConfigured] = useState(true);
+  const [user, setUser] = useState<SupabaseUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
   };
 
+  useEffect(() => {
+    // Check active session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+      setAuthLoading(false);
+    });
+
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
   const fetchData = async () => {
+    if (!user) return;
     try {
       const [membersRes, transactionsRes, statsRes] = await Promise.all([
         fetch('/api/members'),
@@ -101,14 +126,16 @@ export default function App() {
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    if (user) {
+      fetchData();
+    }
+  }, [user]);
 
   const addTransaction = async (data: any) => {
     await fetch('/api/transactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
+      body: JSON.stringify({ ...data, created_by_email: user?.email })
     });
     fetchData();
   };
@@ -155,7 +182,12 @@ export default function App() {
     }
   };
 
-  if (loading) {
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    showToast('Logged out successfully');
+  };
+
+  if (authLoading || (user && loading)) {
     return (
       <div className="flex h-screen items-center justify-center bg-stone-50">
         <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
@@ -172,7 +204,7 @@ export default function App() {
           </div>
           <h2 className="mb-2 text-2xl font-bold text-stone-900">Setup Required</h2>
           <p className="mb-8 text-stone-500">
-            Please add your <code className="bg-stone-100 px-1 rounded">SUPABASE_URL</code> and <code className="bg-stone-100 px-1 rounded">SUPABASE_ANON_KEY</code> to the environment variables to start tracking your finances.
+            Please add your <code className="bg-stone-100 px-1 rounded">VITE_SUPABASE_URL</code> and <code className="bg-stone-100 px-1 rounded">VITE_SUPABASE_ANON_KEY</code> to the environment variables to start tracking your finances.
           </p>
           <div className="space-y-4">
             <div className="text-left text-sm">
@@ -180,7 +212,7 @@ export default function App() {
               <ol className="list-decimal list-inside space-y-2 text-stone-500">
                 <li>Go to your Supabase Dashboard</li>
                 <li>Copy Project URL and Anon Key</li>
-                <li>Add them to the <strong>Secrets</strong> panel in AI Studio</li>
+                <li>Add them to the <strong>Secrets</strong> panel in AI Studio with <code className="bg-stone-100 px-1 rounded">VITE_</code> prefix</li>
                 <li>The app will refresh automatically</li>
               </ol>
             </div>
@@ -190,14 +222,32 @@ export default function App() {
     );
   }
 
+  if (!user) {
+    return <AuthScreen onToast={showToast} />;
+  }
+
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900 font-sans">
       {/* Sidebar / Navigation */}
       <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-stone-200 bg-white px-6 py-3 md:top-0 md:bottom-auto md:border-b md:border-t-0">
         <div className="mx-auto flex max-w-7xl items-center justify-between">
-          <div className="hidden items-center gap-2 md:flex">
-            <Wallet className="h-6 w-6 text-emerald-600" />
-            <span className="text-xl font-bold tracking-tight">CapstoneFinance</span>
+          <div className="hidden items-center gap-4 md:flex">
+            <div className="flex items-center gap-2">
+              <Wallet className="h-6 w-6 text-emerald-600" />
+              <span className="text-xl font-bold tracking-tight">CapstoneFinance</span>
+            </div>
+            <div className="h-6 w-px bg-stone-200"></div>
+            <div className="flex items-center gap-2 text-sm text-stone-500">
+              <User className="h-4 w-4" />
+              <span className="max-w-[150px] truncate">{user.email}</span>
+              <button 
+                onClick={handleLogout}
+                className="ml-2 rounded-lg p-1 hover:bg-stone-100 hover:text-rose-600 transition-colors"
+                title="Logout"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
           </div>
           
           <div className="flex w-full justify-around gap-8 md:w-auto md:justify-end">
@@ -338,6 +388,93 @@ export default function App() {
           )}
         </AnimatePresence>
       </main>
+    </div>
+  );
+}
+
+function AuthScreen({ onToast }: { onToast: (m: string, t?: 'success' | 'error') => void }) {
+  const [isLogin, setIsLogin] = useState(true);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      if (isLogin) {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        onToast('Welcome back!');
+      } else {
+        const { error } = await supabase.auth.signUp({ email, password });
+        if (error) throw error;
+        onToast('Signup successful! Please check your email.');
+      }
+    } catch (err: any) {
+      onToast(err.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-stone-50 p-4">
+      <motion.div 
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="max-w-md w-full rounded-3xl border border-stone-200 bg-white p-8 shadow-xl"
+      >
+        <div className="mb-8 text-center">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-200">
+            <Wallet className="h-8 w-8" />
+          </div>
+          <h1 className="text-3xl font-bold text-stone-900">CapstoneFinance</h1>
+          <p className="text-stone-500 mt-2">{isLogin ? 'Sign in to manage your group' : 'Create an account for your group'}</p>
+        </div>
+
+        <form onSubmit={handleAuth} className="space-y-4">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold uppercase tracking-wider text-stone-500">Email Address</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full rounded-xl border border-stone-200 px-4 py-3 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              placeholder="name@example.com"
+              required
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold uppercase tracking-wider text-stone-500">Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-xl border border-stone-200 px-4 py-3 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              placeholder="••••••••"
+              required
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 py-4 font-semibold text-white transition-all hover:bg-stone-800 active:scale-[0.98] disabled:opacity-50"
+          >
+            {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : (isLogin ? <LogIn className="h-5 w-5" /> : <User className="h-5 w-5" />)}
+            {isLogin ? 'Sign In' : 'Create Account'}
+          </button>
+        </form>
+
+        <div className="mt-6 text-center">
+          <button 
+            onClick={() => setIsLogin(!isLogin)}
+            className="text-sm font-medium text-emerald-600 hover:text-emerald-700"
+          >
+            {isLogin ? "Don't have an account? Sign up" : "Already have an account? Sign in"}
+          </button>
+        </div>
+      </motion.div>
     </div>
   );
 }
@@ -530,7 +667,15 @@ function TransactionList({ transactions, onDelete }: { transactions: Transaction
                   <div className="text-sm font-medium text-stone-900">
                     {t.member_name || 'Group Expense'}
                   </div>
-                  <div className="text-xs text-stone-500">{t.description || t.category}</div>
+                  <div className="flex items-center gap-2 text-xs text-stone-500">
+                    <span>{t.description || t.category}</span>
+                    {t.created_by_email && (
+                      <>
+                        <span className="h-1 w-1 rounded-full bg-stone-300"></span>
+                        <span className="italic">by {t.created_by_email.split('@')[0]}</span>
+                      </>
+                    )}
+                  </div>
                 </td>
                 <td className={`whitespace-nowrap px-6 py-4 text-right text-sm font-bold ${
                   t.type === 'contribution' ? 'text-emerald-600' : 'text-rose-600'
@@ -724,8 +869,11 @@ function MemberManagement({
                       <td className="px-6 py-4 font-semibold text-stone-900">
                         {t.member_name || 'Unknown'}
                       </td>
-                      <td className="px-6 py-4 text-sm text-stone-500">
-                        {t.description || 'Weekly Contribution'}
+                      <td className="px-6 py-4">
+                        <div className="text-sm text-stone-500">{t.description || 'Weekly Contribution'}</div>
+                        {t.created_by_email && (
+                          <div className="text-[10px] italic text-stone-400">Added by {t.created_by_email.split('@')[0]}</div>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-right font-bold text-emerald-600">
                         ₱{t.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}

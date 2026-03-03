@@ -111,7 +111,7 @@ async function startServer() {
   });
 
   app.post("/api/transactions", async (req, res) => {
-    const { member_id, type, amount, category, date, description } = req.body;
+    const { member_id, type, amount, category, date, description, created_by_email } = req.body;
     try {
       const { data, error } = await getSupabase()
         .from("transactions")
@@ -121,7 +121,8 @@ async function startServer() {
           amount, 
           category, 
           date, 
-          description 
+          description,
+          created_by_email
         }])
         .select()
         .single();
