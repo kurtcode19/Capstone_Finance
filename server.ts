@@ -15,11 +15,11 @@ let supabaseClient: any = null;
 
 function getSupabase() {
   if (!supabaseClient) {
-    const supabaseUrl = process.env.SUPABASE_URL;
-    const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+    const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
 
     if (!supabaseUrl || !supabaseAnonKey) {
-      throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY are required. Please add them to your environment variables.");
+      throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY (or VITE_ equivalents) are required. Please add them to your environment variables.");
     }
     supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
   }

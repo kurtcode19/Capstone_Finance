@@ -29,7 +29,11 @@ import { createClient, User as SupabaseUser } from "@supabase/supabase-js";
 // Initialize Supabase client for Auth
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "";
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+// Only create client if URL is valid to prevent white page crash
+const supabase = supabaseUrl && supabaseUrl.startsWith('http') 
+  ? createClient(supabaseUrl, supabaseAnonKey) 
+  : null;
 
 type Member = {
   id: number;
@@ -72,6 +76,12 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (!supabase) {
+      setIsConfigured(false);
+      setAuthLoading(false);
+      return;
+    }
+
     // Check active session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
@@ -183,8 +193,10 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    showToast('Logged out successfully');
+    if (supabase) {
+      await supabase.auth.signOut();
+      showToast('Logged out successfully');
+    }
   };
 
   if (authLoading || (user && loading)) {
@@ -400,6 +412,10 @@ function AuthScreen({ onToast }: { onToast: (m: string, t?: 'success' | 'error')
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!supabase) {
+      onToast('Supabase not configured', 'error');
+      return;
+    }
     setLoading(true);
     try {
       if (isLogin) {
