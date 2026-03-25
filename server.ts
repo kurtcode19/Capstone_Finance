@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
+import { startOfWeek, startOfMonth, startOfDay, format, parseISO, subDays, isWithinInterval } from "date-fns";
 
 dotenv.config();
 
@@ -154,7 +155,7 @@ async function startServer() {
       const supabase = getSupabase();
       const { data: transactions, error: tError } = await supabase
         .from("transactions")
-        .select("type, amount, member_id, members(name)");
+        .select("type, amount, member_id, date, members(name)");
 
       if (tError) throw tError;
 
@@ -167,6 +168,10 @@ async function startServer() {
       let totalContributions = 0;
       let totalExpenses = 0;
       const memberStatsMap: Record<string, number> = {};
+      const dailyTrendMap: Record<string, number> = {};
+      const weeklyTrendMap: Record<string, number> = {};
+      const monthlyTrendMap: Record<string, number> = {};
+      const memberDailyMap: Record<string, Record<string, number>> = {}; // { date: { memberName: amount } }
 
       // Initialize member stats
       members.forEach(m => {
@@ -174,13 +179,36 @@ async function startServer() {
       });
 
       transactions.forEach((t: any) => {
+        const amount = Number(t.amount);
         if (t.type === 'contribution') {
-          totalContributions += Number(t.amount);
-          if (t.members?.name) {
-            memberStatsMap[t.members.name] = (memberStatsMap[t.members.name] || 0) + Number(t.amount);
+          totalContributions += amount;
+          const memberName = t.members?.name || 'Unknown';
+          
+          memberStatsMap[memberName] = (memberStatsMap[memberName] || 0) + amount;
+
+          if (t.date) {
+            const dateObj = parseISO(t.date);
+            
+            // Daily Trend
+            const dayKey = format(dateObj, 'MMM dd');
+            dailyTrendMap[dayKey] = (dailyTrendMap[dayKey] || 0) + amount;
+
+            // Weekly Trend
+            const weekStart = startOfWeek(dateObj, { weekStartsOn: 1 });
+            const weekKey = format(weekStart, 'MMM dd');
+            weeklyTrendMap[weekKey] = (weeklyTrendMap[weekKey] || 0) + amount;
+
+            // Monthly Trend
+            const monthStart = startOfMonth(dateObj);
+            const monthKey = format(monthStart, 'MMM yyyy');
+            monthlyTrendMap[monthKey] = (monthlyTrendMap[monthKey] || 0) + amount;
+
+            // Member Daily Stats (for stacked bar chart)
+            if (!memberDailyMap[dayKey]) memberDailyMap[dayKey] = {};
+            memberDailyMap[dayKey][memberName] = (memberDailyMap[dayKey][memberName] || 0) + amount;
           }
         } else {
-          totalExpenses += Number(t.amount);
+          totalExpenses += amount;
         }
       });
 
@@ -189,11 +217,40 @@ async function startServer() {
         total_contribution
       }));
 
+      const dailyTrend = Object.entries(dailyTrendMap)
+        .map(([date, amount]) => ({ date, amount, rawDate: parseISO(transactions.find(t => format(parseISO(t.date), 'MMM dd') === date)?.date || '') }))
+        .sort((a, b) => a.rawDate.getTime() - b.rawDate.getTime())
+        .map(({ date, amount }) => ({ date, amount }));
+
+      const weeklyTrend = Object.entries(weeklyTrendMap)
+        .map(([week, amount]) => ({ week, amount, rawDate: parseISO(transactions.find(t => format(startOfWeek(parseISO(t.date), { weekStartsOn: 1 }), 'MMM dd') === week)?.date || '') }))
+        .sort((a, b) => a.rawDate.getTime() - b.rawDate.getTime())
+        .map(({ week, amount }) => ({ week, amount }));
+
+      const monthlyTrend = Object.entries(monthlyTrendMap)
+        .map(([month, amount]) => ({ month, amount, rawDate: parseISO(transactions.find(t => format(startOfMonth(parseISO(t.date)), 'MMM yyyy') === month)?.date || '') }))
+        .sort((a, b) => a.rawDate.getTime() - b.rawDate.getTime())
+        .map(({ month, amount }) => ({ month, amount }));
+      
+      const memberDailyStats = Object.entries(memberDailyMap)
+        .map(([date, memberAmounts]) => ({
+          date,
+          ...memberAmounts,
+          rawDate: parseISO(transactions.find(t => format(parseISO(t.date), 'MMM dd') === date)?.date || '')
+        }))
+        .sort((a, b) => a.rawDate.getTime() - b.rawDate.getTime())
+        .map(({ rawDate, ...rest }) => rest);
+
       res.json({
         totalContributions,
         totalExpenses,
         balance: totalContributions - totalExpenses,
-        memberStats
+        memberStats,
+        dailyTrend,
+        weeklyTrend,
+        monthlyTrend,
+        memberDailyStats,
+        monthlyGoal: 50000
       });
     } catch (err: any) {
       console.error("Stats error:", err);

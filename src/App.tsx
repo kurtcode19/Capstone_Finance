@@ -22,6 +22,8 @@ import {
   CartesianGrid, 
   Tooltip, 
   ResponsiveContainer,
+  AreaChart,
+  Area,
 } from "recharts";
 import { format } from "date-fns";
 import { createClient, User as SupabaseUser } from "@supabase/supabase-js";
@@ -57,6 +59,11 @@ type Stats = {
   totalExpenses: number;
   balance: number;
   memberStats: { name: string; total_contribution: number }[];
+  dailyTrend: { date: string; amount: number }[];
+  weeklyTrend: { week: string; amount: number }[];
+  monthlyTrend: { month: string; amount: number }[];
+  memberDailyStats: any[];
+  monthlyGoal: number;
 };
 
 export default function App() {
@@ -64,6 +71,8 @@ export default function App() {
   const [members, setMembers] = useState<Member[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [timeframe, setTimeframe] = useState<'day' | 'week' | 'month'>('week');
+  const [memberView, setMemberView] = useState<'total' | 'daily'>('total');
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [isConfigured, setIsConfigured] = useState(true);
@@ -239,53 +248,79 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 font-sans">
-      {/* Sidebar / Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-stone-200 bg-white px-6 py-3 md:top-0 md:bottom-auto md:border-b md:border-t-0">
-        <div className="mx-auto flex max-w-7xl items-center justify-between">
-          <div className="hidden items-center gap-4 md:flex">
-            <div className="flex items-center gap-2">
-              <Wallet className="h-6 w-6 text-emerald-600" />
-              <span className="text-xl font-bold tracking-tight">CapstoneFinance</span>
+    <div className="min-h-screen bg-[#F5F5F3] text-stone-900 font-sans data-grid">
+      {/* Navigation */}
+      <nav className="fixed top-0 left-0 right-0 z-50 bg-white/70 backdrop-blur-xl border-b border-stone-200/60">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+          <div className="flex items-center gap-8">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900 text-white shadow-lg shadow-stone-200">
+                <Wallet className="h-5 w-5" />
+              </div>
+              <span className="text-lg font-bold tracking-[-0.03em] text-stone-900">Capstone<span className="text-brand-500">Finance</span></span>
             </div>
-            <div className="h-6 w-px bg-stone-200"></div>
-            <div className="flex items-center gap-2 text-sm text-stone-500">
-              <User className="h-4 w-4" />
-              <span className="max-w-[150px] truncate">{user.email}</span>
-              <button 
-                onClick={handleLogout}
-                className="ml-2 rounded-lg p-1 hover:bg-stone-100 hover:text-rose-600 transition-colors"
-                title="Logout"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
+            
+            <div className="hidden h-6 w-px bg-stone-200 md:block"></div>
+            
+            <div className="hidden items-center gap-1 md:flex">
+              <NavButton 
+                active={activeTab === 'dashboard'} 
+                onClick={() => setActiveTab('dashboard')}
+                icon={<LayoutDashboard className="h-4 w-4" />}
+                label="Overview"
+              />
+              <NavButton 
+                active={activeTab === 'members'} 
+                onClick={() => setActiveTab('members')}
+                icon={<Users className="h-4 w-4" />}
+                label="Members"
+              />
+              <NavButton 
+                active={activeTab === 'transactions'} 
+                onClick={() => setActiveTab('transactions')}
+                icon={<History className="h-4 w-4" />}
+                label="Ledger"
+              />
             </div>
           </div>
-          
-          <div className="flex w-full justify-around gap-8 md:w-auto md:justify-end">
-            <NavButton 
-              active={activeTab === 'dashboard'} 
-              onClick={() => setActiveTab('dashboard')}
-              icon={<LayoutDashboard className="h-5 w-5" />}
-              label="Dashboard"
-            />
-            <NavButton 
-              active={activeTab === 'members'} 
-              onClick={() => setActiveTab('members')}
-              icon={<Users className="h-5 w-5" />}
-              label="Members & Contributions"
-            />
-            <NavButton 
-              active={activeTab === 'transactions'} 
-              onClick={() => setActiveTab('transactions')}
-              icon={<History className="h-5 w-5" />}
-              label="All Transactions"
-            />
+
+          <div className="flex items-center gap-4">
+            <div className="hidden items-center gap-2.5 rounded-full bg-stone-100/80 px-4 py-1.5 md:flex">
+              <div className="h-2 w-2 rounded-full bg-brand-500 animate-pulse"></div>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">{user.email.split('@')[0]}</span>
+            </div>
+            <button 
+              onClick={handleLogout}
+              className="group flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white transition-all hover:border-rose-200 hover:bg-rose-50"
+            >
+              <LogOut className="h-4 w-4 text-stone-400 transition-colors group-hover:text-rose-500" />
+            </button>
           </div>
         </div>
       </nav>
 
-      <main className="mx-auto max-w-7xl px-4 pt-8 pb-24 md:pt-24 md:pb-8">
+      {/* Mobile Nav */}
+      <nav className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 md:hidden">
+        <div className="flex items-center gap-2 rounded-full border border-white/20 bg-stone-900/90 p-2 backdrop-blur-xl shadow-2xl">
+          <MobileNavButton 
+            active={activeTab === 'dashboard'} 
+            onClick={() => setActiveTab('dashboard')}
+            icon={<LayoutDashboard className="h-5 w-5" />}
+          />
+          <MobileNavButton 
+            active={activeTab === 'members'} 
+            onClick={() => setActiveTab('members')}
+            icon={<Users className="h-5 w-5" />}
+          />
+          <MobileNavButton 
+            active={activeTab === 'transactions'} 
+            onClick={() => setActiveTab('transactions')}
+            icon={<History className="h-5 w-5" />}
+          />
+        </div>
+      </nav>
+
+      <main className="mx-auto max-w-7xl px-6 pt-28 pb-32">
         <AnimatePresence>
           {toast && (
             <motion.div
@@ -311,7 +346,7 @@ export default function App() {
               className="space-y-8"
             >
               {/* Stats Grid */}
-              <div className="grid gap-6 sm:grid-cols-3">
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard 
                   title="Total Balance" 
                   value={stats?.balance || 0} 
@@ -330,30 +365,170 @@ export default function App() {
                   icon={<TrendingDown className="h-6 w-6" />}
                   color="bg-rose-50 text-rose-700"
                 />
+                <motion.div 
+                  whileHover={{ y: -4 }}
+                  className="glass-card rounded-[2rem] p-6 transition-all duration-300"
+                >
+                  <div className="flex items-center justify-between mb-4">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400">Goal Progress</p>
+                    <div className="rounded-xl bg-brand-50 p-2 text-brand-600">
+                      <TrendingUp className="h-4 w-4" />
+                    </div>
+                  </div>
+                  <div className="flex items-end justify-between mb-2">
+                    <span className="font-mono text-2xl font-medium tracking-tight text-stone-900">
+                      {Math.round(((stats?.totalContributions || 0) / (stats?.monthlyGoal || 1)) * 100)}%
+                    </span>
+                    <span className="text-[10px] text-stone-400 font-bold uppercase tracking-wider">₱{(stats?.monthlyGoal || 0).toLocaleString()}</span>
+                  </div>
+                  <div className="h-1.5 w-full bg-stone-100 rounded-full overflow-hidden">
+                    <motion.div 
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.min(100, ((stats?.totalContributions || 0) / (stats?.monthlyGoal || 1)) * 100)}%` }}
+                      transition={{ duration: 1.5, ease: "circOut" }}
+                      className="h-full bg-brand-500 rounded-full"
+                    />
+                  </div>
+                </motion.div>
               </div>
 
               <div className="grid gap-8 lg:grid-cols-2">
-                {/* Contribution Chart */}
-                <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-                  <h3 className="mb-6 text-lg font-semibold">Member Contributions</h3>
-                  <div className="h-64 w-full">
+                {/* Member Contribution Chart */}
+                <div className="glass-card rounded-[2rem] p-8">
+                  <div className="mb-8 flex items-center justify-between flex-wrap gap-4">
+                    <div>
+                      <h3 className="text-lg font-bold tracking-tight text-stone-900">Member Contributions</h3>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400 mt-1">Breakdown by member</p>
+                    </div>
+                    <SegmentedControl 
+                      options={[
+                        { value: 'total', label: 'Total' },
+                        { value: 'daily', label: 'Daily' }
+                      ]}
+                      value={memberView}
+                      onChange={setMemberView}
+                    />
+                  </div>
+                  <div className="h-72 w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={stats?.memberStats}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
-                        <XAxis dataKey="name" axisLine={false} tickLine={false} />
-                        <YAxis axisLine={false} tickLine={false} />
-                        <Tooltip 
-                          contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                      <BarChart data={memberView === 'total' ? stats?.memberStats : stats?.memberDailyStats}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f5f5f4" />
+                        <XAxis 
+                          dataKey={memberView === 'total' ? 'name' : 'date'} 
+                          axisLine={false} 
+                          tickLine={false} 
+                          tick={{ fill: '#a8a29e', fontSize: 10, fontWeight: 600 }}
+                          dy={10}
                         />
-                        <Bar dataKey="total_contribution" fill="#10b981" radius={[4, 4, 0, 0]} />
+                        <YAxis 
+                          axisLine={false} 
+                          tickLine={false} 
+                          tick={{ fill: '#a8a29e', fontSize: 10, fontWeight: 600 }}
+                          tickFormatter={(value) => `₱${value >= 1000 ? (value/1000).toFixed(1) + 'k' : value}`}
+                        />
+                        <Tooltip 
+                          cursor={{ fill: '#f5f5f4', radius: 8 }}
+                          contentStyle={{ 
+                            borderRadius: '20px', 
+                            border: 'none', 
+                            boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)',
+                            padding: '12px 16px'
+                          }}
+                          itemStyle={{ fontWeight: 700, fontSize: '12px' }}
+                          labelStyle={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#a8a29e', marginBottom: '4px' }}
+                        />
+                        {memberView === 'total' ? (
+                          <Bar dataKey="total_contribution" fill="#10b981" radius={[8, 8, 8, 8]} barSize={32} />
+                        ) : (
+                          members.map((m, idx) => (
+                            <Bar 
+                              key={m.id} 
+                              dataKey={m.name} 
+                              stackId="a" 
+                              fill={['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6'][idx % 5]} 
+                              radius={idx === members.length - 1 ? [8, 8, 0, 0] : [0, 0, 0, 0]}
+                              barSize={32}
+                            />
+                          ))
+                        )}
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
 
+                {/* Growth Trend Chart */}
+                <div className="glass-card rounded-[2rem] p-8">
+                  <div className="mb-8 flex items-center justify-between flex-wrap gap-4">
+                    <div>
+                      <h3 className="text-lg font-bold tracking-tight text-stone-900">Growth Trend</h3>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400 mt-1">Contribution flow</p>
+                    </div>
+                    <SegmentedControl 
+                      options={[
+                        { value: 'day', label: 'Day' },
+                        { value: 'week', label: 'Week' },
+                        { value: 'month', label: 'Month' }
+                      ]}
+                      value={timeframe}
+                      onChange={setTimeframe}
+                    />
+                  </div>
+                  <div className="h-72 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={
+                        timeframe === 'day' ? stats?.dailyTrend :
+                        timeframe === 'week' ? stats?.weeklyTrend :
+                        stats?.monthlyTrend
+                      }>
+                        <defs>
+                          <linearGradient id="colorAmount" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.15}/>
+                            <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f5f5f4" />
+                        <XAxis 
+                          dataKey={timeframe === 'day' ? 'date' : timeframe === 'week' ? 'week' : 'month'} 
+                          axisLine={false} 
+                          tickLine={false} 
+                          tick={{ fill: '#a8a29e', fontSize: 10, fontWeight: 600 }}
+                          dy={10}
+                        />
+                        <YAxis 
+                          axisLine={false} 
+                          tickLine={false} 
+                          tick={{ fill: '#a8a29e', fontSize: 10, fontWeight: 600 }}
+                          tickFormatter={(value) => `₱${value >= 1000 ? (value/1000).toFixed(1) + 'k' : value}`}
+                        />
+                        <Tooltip 
+                          contentStyle={{ 
+                            borderRadius: '20px', 
+                            border: 'none', 
+                            boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)',
+                            padding: '12px 16px'
+                          }}
+                          itemStyle={{ fontWeight: 700, fontSize: '12px' }}
+                          labelStyle={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#a8a29e', marginBottom: '4px' }}
+                        />
+                        <Area 
+                          type="monotone" 
+                          dataKey="amount" 
+                          stroke="#3b82f6" 
+                          strokeWidth={4}
+                          fillOpacity={1} 
+                          fill="url(#colorAmount)" 
+                          animationDuration={2000}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid gap-8 lg:grid-cols-2">
                 {/* Quick Add Form */}
-                <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-                  <h3 className="mb-6 text-lg font-semibold">Quick Add Transaction</h3>
+                <div className="glass-card rounded-[2rem] p-8">
+                  <h3 className="mb-8 text-lg font-bold tracking-tight text-stone-900">Quick Add Transaction</h3>
                   <TransactionForm members={members} onSubmit={addTransaction} />
                 </div>
               </div>
@@ -366,12 +541,15 @@ export default function App() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="space-y-6"
+              className="space-y-8"
             >
-              <div className="flex items-center justify-between">
-                <h2 className="text-2xl font-bold tracking-tight">Transaction History</h2>
+              <div className="flex flex-col gap-2">
+                <h2 className="text-3xl font-bold tracking-tight text-stone-900">Transaction History</h2>
+                <p className="text-stone-500">A detailed log of all contributions and expenses.</p>
               </div>
-              <TransactionList transactions={transactions} onDelete={deleteTransaction} />
+              <div className="glass-card rounded-[2rem] p-8">
+                <TransactionList transactions={transactions} onDelete={deleteTransaction} />
+              </div>
             </motion.div>
           )}
 
@@ -381,7 +559,7 @@ export default function App() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="space-y-8"
+              className="space-y-10"
             >
               <div className="flex flex-col gap-2">
                 <h2 className="text-3xl font-bold tracking-tight text-stone-900">Members & Contributions</h2>
@@ -435,39 +613,47 @@ function AuthScreen({ onToast }: { onToast: (m: string, t?: 'success' | 'error')
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-stone-50 p-4">
+    <div className="flex min-h-screen items-center justify-center bg-[#F5F5F3] p-6 data-grid">
       <motion.div 
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="max-w-md w-full rounded-3xl border border-stone-200 bg-white p-8 shadow-xl"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.8, ease: "circOut" }}
+        className="glass-card w-full max-w-md overflow-hidden rounded-[2.5rem] p-10"
       >
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-200">
-            <Wallet className="h-8 w-8" />
-          </div>
-          <h1 className="text-3xl font-bold text-stone-900">CapstoneFinance</h1>
-          <p className="text-stone-500 mt-2">{isLogin ? 'Sign in to manage your group' : 'Create an account for your group'}</p>
+        <div className="mb-10 text-center">
+          <motion.div 
+            initial={{ scale: 0.5, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
+            className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-[2rem] bg-stone-900 text-white shadow-2xl shadow-stone-200"
+          >
+            <Wallet className="h-10 w-10" />
+          </motion.div>
+          <h1 className="text-4xl font-bold tracking-[-0.04em] text-stone-900">Capstone<span className="text-brand-500">Finance</span></h1>
+          <p className="mt-3 text-sm font-medium text-stone-400">
+            {isLogin ? 'Welcome back to your dashboard' : 'Start managing your group finances'}
+          </p>
         </div>
 
-        <form onSubmit={handleAuth} className="space-y-4">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold uppercase tracking-wider text-stone-500">Email Address</label>
+        <form onSubmit={handleAuth} className="space-y-6">
+          <div className="space-y-2">
+            <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">Email Address</label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-stone-200 px-4 py-3 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-2xl border border-stone-200/60 bg-white/50 px-5 py-4 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
               placeholder="name@example.com"
               required
             />
           </div>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold uppercase tracking-wider text-stone-500">Password</label>
+          <div className="space-y-2">
+            <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">Password</label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-stone-200 px-4 py-3 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-2xl border border-stone-200/60 bg-white/50 px-5 py-4 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
               placeholder="••••••••"
               required
             />
@@ -475,19 +661,20 @@ function AuthScreen({ onToast }: { onToast: (m: string, t?: 'success' | 'error')
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 py-4 font-semibold text-white transition-all hover:bg-stone-800 active:scale-[0.98] disabled:opacity-50"
+            className="group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-2xl bg-stone-900 py-4.5 font-bold text-white transition-all hover:bg-stone-800 active:scale-[0.98] disabled:opacity-50"
           >
             {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : (isLogin ? <LogIn className="h-5 w-5" /> : <User className="h-5 w-5" />)}
-            {isLogin ? 'Sign In' : 'Create Account'}
+            <span>{isLogin ? 'Sign In' : 'Create Account'}</span>
+            <div className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition-transform duration-1000 group-hover:translate-x-full" />
           </button>
         </form>
 
-        <div className="mt-6 text-center">
+        <div className="mt-8 text-center">
           <button 
             onClick={() => setIsLogin(!isLogin)}
-            className="text-sm font-medium text-emerald-600 hover:text-emerald-700"
+            className="text-xs font-bold uppercase tracking-widest text-brand-600 transition-colors hover:text-brand-700"
           >
-            {isLogin ? "Don't have an account? Sign up" : "Already have an account? Sign in"}
+            {isLogin ? "Need an account? Sign up" : "Already registered? Sign in"}
           </button>
         </div>
       </motion.div>
@@ -499,33 +686,90 @@ function NavButton({ active, onClick, icon, label }: { active: boolean; onClick:
   return (
     <button 
       onClick={onClick}
-      className={`flex flex-col items-center gap-1 transition-colors md:flex-row md:gap-2 md:rounded-lg md:px-4 md:py-2 ${
-        active 
-          ? 'text-emerald-600 md:bg-emerald-50' 
-          : 'text-stone-500 hover:text-stone-900 md:hover:bg-stone-100'
+      className={`relative flex items-center gap-2 px-4 py-2 text-sm font-medium transition-all duration-300 ${
+        active ? 'text-stone-900' : 'text-stone-400 hover:text-stone-600'
       }`}
     >
       {icon}
-      <span className="text-[10px] font-medium md:text-sm">{label}</span>
+      <span>{label}</span>
+      {active && (
+        <motion.div 
+          layoutId="nav-pill"
+          className="absolute inset-0 -z-10 rounded-full bg-stone-100"
+          transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+        />
+      )}
     </button>
+  );
+}
+
+function MobileNavButton({ active, onClick, icon }: { active: boolean; onClick: () => void; icon: React.ReactNode }) {
+  return (
+    <button 
+      onClick={onClick}
+      className={`flex h-12 w-12 items-center justify-center rounded-full transition-all duration-300 ${
+        active ? 'bg-white text-stone-900' : 'text-stone-400 hover:text-white'
+      }`}
+    >
+      {icon}
+    </button>
+  );
+}
+
+function SegmentedControl({ 
+  options, 
+  value, 
+  onChange 
+}: { 
+  options: { value: string; label: string }[]; 
+  value: string; 
+  onChange: (v: any) => void 
+}) {
+  return (
+    <div className="flex p-1 bg-stone-100/80 rounded-xl">
+      {options.map((opt) => (
+        <button
+          key={opt.value}
+          onClick={() => onChange(opt.value)}
+          className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all ${
+            value === opt.value 
+              ? 'bg-white text-stone-900 shadow-sm' 
+              : 'text-stone-400 hover:text-stone-600'
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
 function StatCard({ title, value, icon, color }: { title: string; value: number; icon: React.ReactNode; color: string }) {
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm transition-transform hover:scale-[1.02]">
-      <div className="flex items-center gap-4">
-        <div className={`rounded-xl p-3 ${color}`}>
+    <motion.div 
+      whileHover={{ y: -4 }}
+      className="glass-card group rounded-[2rem] p-6 transition-all duration-300"
+    >
+      <div className="flex items-start justify-between">
+        <div className={`rounded-2xl p-3 transition-colors duration-300 ${color}`}>
           {icon}
         </div>
-        <div>
-          <p className="text-sm font-medium text-stone-500">{title}</p>
-          <p className="text-2xl font-bold tracking-tight">
-            ₱{value.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+        <div className="text-right">
+          <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400">{title}</p>
+          <p className="font-mono text-2xl font-medium tracking-tight text-stone-900 mt-1">
+            ₱{value.toLocaleString(undefined, { minimumFractionDigits: 0 })}
           </p>
         </div>
       </div>
-    </div>
+      <div className="mt-4 h-1 w-full overflow-hidden rounded-full bg-stone-100">
+        <motion.div 
+          initial={{ width: 0 }}
+          animate={{ width: '100%' }}
+          transition={{ duration: 1.5, ease: "circOut" }}
+          className={`h-full opacity-20 ${color.split(' ')[1]}`}
+        />
+      </div>
+    </motion.div>
   );
 }
 
@@ -557,13 +801,13 @@ function TransactionForm({ members, onSubmit }: { members: Member[]; onSubmit: (
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="flex gap-2">
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <div className="flex gap-2 rounded-2xl bg-stone-100 p-1">
         <button
           type="button"
           onClick={() => setType('contribution')}
-          className={`flex-1 rounded-lg py-2 text-sm font-medium transition-all ${
-            type === 'contribution' ? 'bg-emerald-600 text-white shadow-md' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+          className={`flex-1 rounded-xl py-2.5 text-xs font-bold uppercase tracking-wider transition-all duration-300 ${
+            type === 'contribution' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-400 hover:text-stone-600'
           }`}
         >
           Contribution
@@ -571,46 +815,49 @@ function TransactionForm({ members, onSubmit }: { members: Member[]; onSubmit: (
         <button
           type="button"
           onClick={() => setType('expense')}
-          className={`flex-1 rounded-lg py-2 text-sm font-medium transition-all ${
-            type === 'expense' ? 'bg-rose-600 text-white shadow-md' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+          className={`flex-1 rounded-xl py-2.5 text-xs font-bold uppercase tracking-wider transition-all duration-300 ${
+            type === 'expense' ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-400 hover:text-stone-600'
           }`}
         >
           Expense
         </button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1">
-          <label className="text-xs font-semibold uppercase tracking-wider text-stone-500">Amount</label>
-          <input
-            type="number"
-            step="0.01"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="0.00"
-            className="w-full rounded-xl border border-stone-200 px-4 py-2 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-            required
-          />
+      <div className="grid gap-6 sm:grid-cols-2">
+        <div className="space-y-2">
+          <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">Amount</label>
+          <div className="relative">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 font-medium text-stone-400">₱</span>
+            <input
+              type="number"
+              step="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0.00"
+              className="w-full rounded-2xl border border-stone-200/60 bg-stone-50/50 pl-8 pr-4 py-3.5 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
+              required
+            />
+          </div>
         </div>
-        <div className="space-y-1">
-          <label className="text-xs font-semibold uppercase tracking-wider text-stone-500">Date</label>
+        <div className="space-y-2">
+          <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">Date</label>
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="w-full rounded-xl border border-stone-200 px-4 py-2 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="w-full rounded-2xl border border-stone-200/60 bg-stone-50/50 px-4 py-3.5 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
             required
           />
         </div>
       </div>
 
       {type === 'contribution' && (
-        <div className="space-y-1">
-          <label className="text-xs font-semibold uppercase tracking-wider text-stone-500">Member</label>
+        <div className="space-y-2">
+          <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">Member</label>
           <select
             value={memberId}
             onChange={(e) => setMemberId(e.target.value)}
-            className="w-full rounded-xl border border-stone-200 px-4 py-2 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="w-full rounded-2xl border border-stone-200/60 bg-stone-50/50 px-4 py-3.5 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
             required
           >
             <option value="">Select Member</option>
@@ -621,23 +868,23 @@ function TransactionForm({ members, onSubmit }: { members: Member[]; onSubmit: (
         </div>
       )}
 
-      <div className="space-y-1">
-        <label className="text-xs font-semibold uppercase tracking-wider text-stone-500">Category / Description</label>
+      <div className="space-y-2">
+        <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">Description</label>
         <input
           type="text"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="e.g. Weekly Contribution Week 5, Printing costs..."
-          className="w-full rounded-xl border border-stone-200 px-4 py-2 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+          placeholder="e.g. Weekly Contribution Week 5..."
+          className="w-full rounded-2xl border border-stone-200/60 bg-stone-50/50 px-4 py-3.5 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
         />
       </div>
 
       <button
         type="submit"
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 py-3 font-semibold text-white transition-all hover:bg-stone-800 active:scale-[0.98]"
+        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 py-4 font-bold text-white transition-all hover:bg-stone-800 active:scale-[0.98]"
       >
         <PlusCircle className="h-5 w-5" />
-        Add Transaction
+        Record Transaction
       </button>
     </form>
   );
@@ -646,74 +893,74 @@ function TransactionForm({ members, onSubmit }: { members: Member[]; onSubmit: (
 function TransactionList({ transactions, onDelete }: { transactions: Transaction[]; onDelete: (id: number) => void }) {
   if (transactions.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 py-12 text-stone-500">
-        <History className="mb-2 h-12 w-12 opacity-20" />
-        <p>No transactions yet</p>
+      <div className="flex flex-col items-center justify-center rounded-[2rem] border border-dashed border-stone-200 py-20 text-stone-400">
+        <History className="mb-4 h-12 w-12 opacity-20" />
+        <p className="text-sm font-medium">No transactions recorded yet</p>
       </div>
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left">
-          <thead className="bg-stone-50 text-xs font-semibold uppercase tracking-wider text-stone-500">
-            <tr>
-              <th className="px-6 py-4">Date</th>
-              <th className="px-6 py-4">Type</th>
-              <th className="px-6 py-4">Member / Description</th>
-              <th className="px-6 py-4 text-right">Amount</th>
-              <th className="px-6 py-4 text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
+    <div className="overflow-x-auto">
+      <table className="w-full text-left">
+        <thead>
+          <tr className="border-b border-stone-100">
+            <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Date</th>
+            <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Description</th>
+            <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Member</th>
+            <th className="pb-4 text-right text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Amount</th>
+            <th className="pb-4 text-right text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Action</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-stone-50">
+          <AnimatePresence mode="popLayout">
             {transactions.map((t) => (
-              <tr key={t.id} className="group hover:bg-stone-50/50">
-                <td className="whitespace-nowrap px-6 py-4 text-sm text-stone-600">
-                  {format(new Date(t.date), 'MMM dd, yyyy')}
+              <motion.tr
+                key={t.id}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0, x: -20 }}
+                className="group transition-colors hover:bg-stone-50/50"
+              >
+                <td className="py-5">
+                  <div className="flex flex-col">
+                    <span className="text-sm font-medium text-stone-900">{format(new Date(t.date), 'MMM dd, yyyy')}</span>
+                    <span className="text-[10px] font-medium text-stone-400 uppercase tracking-wider">{format(new Date(t.date), 'EEEE')}</span>
+                  </div>
                 </td>
-                <td className="px-6 py-4">
-                  <span className={`inline-flex rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${
-                    t.type === 'contribution' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
-                  }`}>
-                    {t.type}
+                <td className="py-5">
+                  <div className="flex flex-col">
+                    <span className="text-sm font-semibold text-stone-800">{t.description || t.category}</span>
+                    <span className="text-[10px] text-stone-400">Added by {t.created_by_email?.split('@')[0] || 'System'}</span>
+                  </div>
+                </td>
+                <td className="py-5">
+                  {t.type === 'contribution' ? (
+                    <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-700">
+                      {t.member_name || 'N/A'}
+                    </span>
+                  ) : (
+                    <span className="text-xs font-medium text-stone-400 italic">Expense</span>
+                  )}
+                </td>
+                <td className="py-5 text-right">
+                  <span className={`text-sm font-bold tabular-nums ${t.type === 'contribution' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    {t.type === 'contribution' ? '+' : '-'}₱{t.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </span>
                 </td>
-                <td className="px-6 py-4">
-                  <div className="text-sm font-medium text-stone-900">
-                    {t.member_name || 'Group Expense'}
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-stone-500">
-                    <span>{t.description || t.category}</span>
-                    {t.created_by_email && (
-                      <>
-                        <span className="h-1 w-1 rounded-full bg-stone-300"></span>
-                        <span className="italic">by {t.created_by_email.split('@')[0]}</span>
-                      </>
-                    )}
-                  </div>
-                </td>
-                <td className={`whitespace-nowrap px-6 py-4 text-right text-sm font-bold ${
-                  t.type === 'contribution' ? 'text-emerald-600' : 'text-rose-600'
-                }`}>
-                  {t.type === 'contribution' ? '+' : '-'}₱{t.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                </td>
-                <td className="px-6 py-4 text-center">
-                  <button 
-                    onClick={() => {
-                      console.log("Delete transaction clicked:", t.id);
-                      onDelete(t.id);
-                    }}
-                    className="rounded-lg p-2 text-stone-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                <td className="py-5 text-right">
+                  <button
+                    onClick={() => onDelete(t.id)}
+                    className="rounded-xl p-2 text-stone-300 transition-all hover:bg-rose-50 hover:text-rose-500 opacity-0 group-hover:opacity-100"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </td>
-              </tr>
+              </motion.tr>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </AnimatePresence>
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -755,27 +1002,27 @@ function MemberManagement({
 
   return (
     <div className="space-y-10">
-      {/* Top Section: Summary & Add Member */}
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="lg:col-span-1">
-          <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-            <h3 className="mb-4 text-lg font-semibold flex items-center gap-2">
-              <PlusCircle className="h-5 w-5 text-emerald-600" />
-              Add New Member
-            </h3>
+          <div className="glass-card rounded-[2rem] p-8">
+            <h3 className="mb-6 text-lg font-bold tracking-tight text-stone-900">Add New Member</h3>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Enter member name"
-                className="w-full rounded-xl border border-stone-200 px-4 py-2 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                required
-              />
+              <div className="space-y-2">
+                <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">Full Name</label>
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Enter member name..."
+                  className="w-full rounded-2xl border border-stone-200/60 bg-stone-50/50 px-4 py-3.5 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
+                  required
+                />
+              </div>
               <button
                 type="submit"
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 font-semibold text-white hover:bg-emerald-700 transition-all active:scale-[0.98]"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 py-4 font-bold text-white transition-all hover:bg-stone-800 active:scale-[0.98]"
               >
+                <PlusCircle className="h-5 w-5" />
                 Add Member
               </button>
             </form>
@@ -783,36 +1030,43 @@ function MemberManagement({
         </div>
 
         <div className="lg:col-span-2">
-          <div className="rounded-2xl border border-stone-200 bg-white shadow-sm overflow-hidden">
-            <div className="bg-stone-50 px-6 py-4 border-b border-stone-100">
-              <h3 className="font-semibold text-stone-800">Member Summary</h3>
-            </div>
+          <div className="glass-card rounded-[2rem] p-8">
+            <h3 className="mb-8 text-lg font-bold tracking-tight text-stone-900">Member Summary</h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left">
-                <thead className="bg-stone-50/50 text-[10px] font-bold uppercase tracking-widest text-stone-400">
-                  <tr>
-                    <th className="px-6 py-3">Member Name</th>
-                    <th className="px-6 py-3 text-right">Total Contributed</th>
-                    <th className="px-6 py-3 text-center">Action</th>
+                <thead>
+                  <tr className="border-b border-stone-100">
+                    <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Member Name</th>
+                    <th className="pb-4 text-right text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Total Contributed</th>
+                    <th className="pb-4 text-right text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-100">
+                <tbody className="divide-y divide-stone-50">
                   {members.map((m) => {
                     const memberStat = stats.find(s => s.name === m.name);
                     return (
-                      <tr key={m.id} className="hover:bg-stone-50/30 transition-colors">
-                        <td className="px-6 py-4 font-medium text-stone-900">{m.name}</td>
-                        <td className="px-6 py-4 text-right font-bold text-emerald-600">
-                          ₱{(memberStat?.total_contribution || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      <tr key={m.id} className="group transition-colors hover:bg-stone-50/50">
+                        <td className="py-5">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-stone-100 text-sm font-bold text-stone-600">
+                              {m.name.charAt(0)}
+                            </div>
+                            <span className="text-sm font-semibold text-stone-800">{m.name}</span>
+                          </div>
                         </td>
-                        <td className="px-6 py-4 text-center">
+                        <td className="py-5 text-right">
+                          <span className="text-sm font-bold tabular-nums text-emerald-600">
+                            ₱{(memberStat?.total_contribution || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </span>
+                        </td>
+                        <td className="py-5 text-right">
                           <button 
                             onClick={() => {
                               if (window.confirm(`Are you sure you want to delete ${m.name}? This will unassign their transactions.`)) {
                                 onDelete(m.id);
                               }
                             }}
-                            className="rounded-lg p-2 text-stone-300 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                            className="rounded-xl p-2 text-stone-300 transition-all hover:bg-rose-50 hover:text-rose-500 opacity-0 group-hover:opacity-100"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -827,16 +1081,15 @@ function MemberManagement({
         </div>
       </div>
 
-      {/* Bottom Section: Detailed Contributions Table */}
-      <div className="space-y-4">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <h3 className="text-xl font-bold text-stone-800">Detailed Contribution Ledger</h3>
+      <div className="glass-card rounded-[2rem] p-8">
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="text-lg font-bold tracking-tight text-stone-900">Detailed Contribution Ledger</h3>
           
           <div className="flex flex-wrap items-center gap-3">
             <select 
               value={filterMember}
               onChange={(e) => setFilterMember(e.target.value)}
-              className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm focus:border-emerald-500 focus:outline-none"
+              className="rounded-xl border border-stone-200/60 bg-stone-50/50 px-4 py-2 text-xs font-bold uppercase tracking-wider text-stone-600 focus:border-brand-500 focus:bg-white focus:outline-none"
             >
               <option value="all">All Members</option>
               {members.map(m => (
@@ -846,72 +1099,47 @@ function MemberManagement({
 
             <button 
               onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
-              className="flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm hover:bg-stone-50"
+              className="flex items-center gap-2 rounded-xl border border-stone-200/60 bg-stone-50/50 px-4 py-2 text-xs font-bold uppercase tracking-wider text-stone-600 hover:bg-stone-100"
             >
               {sortOrder === 'desc' ? 'Newest First' : 'Oldest First'}
             </button>
-
-            <div className="text-sm text-stone-500 font-medium">
-              Records: {filteredTransactions.length}
-            </div>
           </div>
         </div>
-        
-        <div className="rounded-2xl border border-stone-200 bg-white shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="bg-stone-900 text-[10px] font-bold uppercase tracking-widest text-stone-400">
-                <tr>
-                  <th className="px-6 py-4 text-stone-200">Date</th>
-                  <th className="px-6 py-4 text-stone-200">Member</th>
-                  <th className="px-6 py-4 text-stone-200">Description</th>
-                  <th className="px-6 py-4 text-right text-stone-200">Amount</th>
-                  <th className="px-6 py-4 text-center text-stone-200">Action</th>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-stone-100">
+                <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Date</th>
+                <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Member</th>
+                <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Description</th>
+                <th className="pb-4 text-right text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Amount</th>
+                <th className="pb-4 text-right text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-50">
+              {filteredTransactions.filter(t => t.type === 'contribution').map((t) => (
+                <tr key={t.id} className="group transition-colors hover:bg-stone-50/50">
+                  <td className="py-5 text-sm font-medium text-stone-600">{format(new Date(t.date), 'MMM dd, yyyy')}</td>
+                  <td className="py-5">
+                    <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-700">
+                      {t.member_name}
+                    </span>
+                  </td>
+                  <td className="py-5 text-sm text-stone-600">{t.description || t.category}</td>
+                  <td className="py-5 text-right font-bold tabular-nums text-emerald-600">₱{t.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                  <td className="py-5 text-right">
+                    <button 
+                      onClick={() => onDeleteTransaction(t.id)}
+                      className="rounded-xl p-2 text-stone-300 transition-all hover:bg-rose-50 hover:text-rose-500 opacity-0 group-hover:opacity-100"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {filteredTransactions.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-6 py-12 text-center text-stone-400 italic">
-                      No contribution records found.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredTransactions.map((t) => (
-                    <tr key={t.id} className="hover:bg-stone-50/50 transition-colors">
-                      <td className="px-6 py-4 text-sm text-stone-600">
-                        {format(new Date(t.date), 'MMM dd, yyyy')}
-                      </td>
-                      <td className="px-6 py-4 font-semibold text-stone-900">
-                        {t.member_name || 'Unknown'}
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="text-sm text-stone-500">{t.description || 'Weekly Contribution'}</div>
-                        {t.created_by_email && (
-                          <div className="text-[10px] italic text-stone-400">Added by {t.created_by_email.split('@')[0]}</div>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-right font-bold text-emerald-600">
-                        ₱{t.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <button 
-                          onClick={() => {
-                            if (window.confirm('Delete this contribution record?')) {
-                              onDeleteTransaction(t.id);
-                            }
-                          }}
-                          className="rounded-lg p-2 text-stone-300 hover:bg-rose-50 hover:text-rose-600 transition-colors"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
