@@ -11,7 +11,9 @@ import {
   Trash2,
   LogOut,
   User,
-  LogIn
+  LogIn,
+  ExternalLink,
+  Calculator
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { 
@@ -66,8 +68,15 @@ type Stats = {
   monthlyGoal: number;
 };
 
+type ProjectedExpense = {
+  id: string;
+  name: string;
+  link: string;
+  price: number;
+};
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'transactions' | 'members'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'transactions' | 'members' | 'budget'>('dashboard');
   const [members, setMembers] = useState<Member[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -78,6 +87,18 @@ export default function App() {
   const [isConfigured, setIsConfigured] = useState(true);
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [projectedExpenses, setProjectedExpenses] = useState<ProjectedExpense[]>(() => {
+    const saved = localStorage.getItem('projected_expenses');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  useEffect(() => {
+    document.title = "Capstone Finance";
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('projected_expenses', JSON.stringify(projectedExpenses));
+  }, [projectedExpenses]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -281,6 +302,12 @@ export default function App() {
                 icon={<History className="h-4 w-4" />}
                 label="Ledger"
               />
+              <NavButton 
+                active={activeTab === 'budget'} 
+                onClick={() => setActiveTab('budget')}
+                icon={<Calculator className="h-4 w-4" />}
+                label="Budgeting"
+              />
             </div>
           </div>
 
@@ -316,6 +343,11 @@ export default function App() {
             active={activeTab === 'transactions'} 
             onClick={() => setActiveTab('transactions')}
             icon={<History className="h-5 w-5" />}
+          />
+          <MobileNavButton 
+            active={activeTab === 'budget'} 
+            onClick={() => setActiveTab('budget')}
+            icon={<Calculator className="h-5 w-5" />}
           />
         </div>
       </nav>
@@ -573,6 +605,27 @@ export default function App() {
                 stats={stats?.memberStats || []} 
                 transactions={transactions.filter(t => t.type === 'contribution')}
                 onDeleteTransaction={deleteTransaction}
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'budget' && (
+            <motion.div
+              key="budget"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="space-y-10"
+            >
+              <div className="flex flex-col gap-2">
+                <h2 className="text-3xl font-bold tracking-tight text-stone-900">Projected Expenses</h2>
+                <p className="text-stone-500">Plan your project costs by listing components, links, and prices.</p>
+              </div>
+              
+              <ProjectedExpenses 
+                expenses={projectedExpenses} 
+                onAdd={(exp) => setProjectedExpenses(prev => [...prev, { ...exp, id: crypto.randomUUID() }])}
+                onDelete={(id) => setProjectedExpenses(prev => prev.filter(e => e.id !== id))}
               />
             </motion.div>
           )}
@@ -1140,6 +1193,157 @@ function MemberManagement({
               ))}
             </tbody>
           </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProjectedExpenses({ 
+  expenses, 
+  onAdd, 
+  onDelete 
+}: { 
+  expenses: ProjectedExpense[]; 
+  onAdd: (exp: Omit<ProjectedExpense, 'id'>) => void; 
+  onDelete: (id: string) => void; 
+}) {
+  const [name, setName] = useState('');
+  const [link, setLink] = useState('');
+  const [price, setPrice] = useState('');
+
+  const total = expenses.reduce((sum, exp) => sum + exp.price, 0);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (name && price) {
+      onAdd({ name, link, price: parseFloat(price) });
+      setName('');
+      setLink('');
+      setPrice('');
+    }
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="grid gap-8 lg:grid-cols-3">
+        <div className="lg:col-span-1">
+          <div className="glass-card rounded-[2rem] p-8">
+            <h3 className="mb-6 text-lg font-bold tracking-tight text-stone-900">Add Component</h3>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">Component Name</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Arduino Uno, GPS Module..."
+                  className="w-full rounded-2xl border border-stone-200/60 bg-stone-50/50 px-4 py-3.5 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">Reference Link (Optional)</label>
+                <input
+                  type="url"
+                  value={link}
+                  onChange={(e) => setLink(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-2xl border border-stone-200/60 bg-stone-50/50 px-4 py-3.5 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">Estimated Price</label>
+                <div className="relative">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 font-medium text-stone-400">₱</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full rounded-2xl border border-stone-200/60 bg-stone-50/50 pl-8 pr-4 py-3.5 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
+                    required
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-stone-900 py-4 font-bold text-white transition-all hover:bg-stone-800 active:scale-[0.98]"
+              >
+                <PlusCircle className="h-5 w-5" />
+                Add to List
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div className="lg:col-span-2">
+          <div className="glass-card rounded-[2rem] p-8">
+            <div className="mb-8 flex items-center justify-between">
+              <h3 className="text-lg font-bold tracking-tight text-stone-900">Component List</h3>
+              <div className="text-right">
+                <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400">Total Projected</p>
+                <p className="text-2xl font-bold text-brand-600">₱{total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
+              </div>
+            </div>
+            
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b border-stone-100">
+                    <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Component</th>
+                    <th className="pb-4 text-right text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Price</th>
+                    <th className="pb-4 text-right text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-50">
+                  {expenses.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="py-20 text-center text-stone-400">
+                        <Calculator className="mx-auto mb-4 h-12 w-12 opacity-10" />
+                        <p className="text-sm font-medium">No components added yet</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    expenses.map((exp) => (
+                      <tr key={exp.id} className="group transition-colors hover:bg-stone-50/50">
+                        <td className="py-5">
+                          <div className="flex flex-col">
+                            <span className="text-sm font-semibold text-stone-800">{exp.name}</span>
+                            {exp.link && (
+                              <a 
+                                href={exp.link} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="mt-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-brand-600 hover:text-brand-700"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                View Link
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-5 text-right">
+                          <span className="text-sm font-bold tabular-nums text-stone-900">
+                            ₱{exp.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </span>
+                        </td>
+                        <td className="py-5 text-right">
+                          <button 
+                            onClick={() => onDelete(exp.id)}
+                            className="rounded-xl p-2 text-stone-300 transition-all hover:bg-rose-50 hover:text-rose-500 opacity-0 group-hover:opacity-100"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
     </div>
