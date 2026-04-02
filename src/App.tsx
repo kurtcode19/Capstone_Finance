@@ -231,7 +231,8 @@ export default function App() {
         await fetchData();
         showToast('Component added successfully');
       } else {
-        showToast('Failed to add component', 'error');
+        const errorData = await res.json();
+        showToast(errorData.error || 'Failed to add component', 'error');
       }
     } catch (error) {
       showToast('Error adding component', 'error');
@@ -245,7 +246,8 @@ export default function App() {
         await fetchData();
         showToast('Component deleted successfully');
       } else {
-        showToast('Failed to delete component', 'error');
+        const errorData = await res.json();
+        showToast(errorData.error || 'Failed to delete component', 'error');
       }
     } catch (error) {
       showToast('Error deleting component', 'error');
