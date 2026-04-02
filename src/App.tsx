@@ -87,18 +87,11 @@ export default function App() {
   const [isConfigured, setIsConfigured] = useState(true);
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [projectedExpenses, setProjectedExpenses] = useState<ProjectedExpense[]>(() => {
-    const saved = localStorage.getItem('projected_expenses');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [projectedExpenses, setProjectedExpenses] = useState<ProjectedExpense[]>([]);
 
   useEffect(() => {
     document.title = "Capstone Finance";
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem('projected_expenses', JSON.stringify(projectedExpenses));
-  }, [projectedExpenses]);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -129,16 +122,18 @@ export default function App() {
   const fetchData = async () => {
     if (!user) return;
     try {
-      const [membersRes, transactionsRes, statsRes] = await Promise.all([
+      const [membersRes, transactionsRes, statsRes, projectedRes] = await Promise.all([
         fetch('/api/members'),
         fetch('/api/transactions'),
-        fetch('/api/stats')
+        fetch('/api/stats'),
+        fetch('/api/projected-expenses')
       ]);
       
-      const [membersData, transactionsData, statsData] = await Promise.all([
+      const [membersData, transactionsData, statsData, projectedData] = await Promise.all([
         membersRes.json(),
         transactionsRes.json(),
-        statsRes.json()
+        statsRes.json(),
+        projectedRes.json()
       ]);
 
       // Check if any response indicates missing configuration
@@ -154,6 +149,9 @@ export default function App() {
       }
       if (Array.isArray(transactionsData)) {
         setTransactions(transactionsData);
+      }
+      if (Array.isArray(projectedData)) {
+        setProjectedExpenses(projectedData);
       }
       if (statsData && !statsData.error) {
         setStats(statsData);
@@ -219,6 +217,38 @@ export default function App() {
     } catch (error) {
       console.error("Error deleting member:", error);
       showToast('Failed to delete member', 'error');
+    }
+  };
+
+  const addProjectedExpense = async (data: Omit<ProjectedExpense, 'id'>) => {
+    try {
+      const res = await fetch('/api/projected-expenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      if (res.ok) {
+        await fetchData();
+        showToast('Component added successfully');
+      } else {
+        showToast('Failed to add component', 'error');
+      }
+    } catch (error) {
+      showToast('Error adding component', 'error');
+    }
+  };
+
+  const deleteProjectedExpense = async (id: string) => {
+    try {
+      const res = await fetch(`/api/projected-expenses/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        await fetchData();
+        showToast('Component deleted successfully');
+      } else {
+        showToast('Failed to delete component', 'error');
+      }
+    } catch (error) {
+      showToast('Error deleting component', 'error');
     }
   };
 
@@ -624,8 +654,8 @@ export default function App() {
               
               <ProjectedExpenses 
                 expenses={projectedExpenses} 
-                onAdd={(exp) => setProjectedExpenses(prev => [...prev, { ...exp, id: crypto.randomUUID() }])}
-                onDelete={(id) => setProjectedExpenses(prev => prev.filter(e => e.id !== id))}
+                onAdd={addProjectedExpense}
+                onDelete={deleteProjectedExpense}
               />
             </motion.div>
           )}

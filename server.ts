@@ -150,6 +150,51 @@ async function startServer() {
     }
   });
 
+  app.get("/api/projected-expenses", async (req, res) => {
+    try {
+      const { data, error } = await getSupabase()
+        .from("projected_expenses")
+        .select("*")
+        .order("created_at", { ascending: true });
+      
+      if (error) return res.status(500).json({ error: error.message });
+      res.json(data);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/projected-expenses", async (req, res) => {
+    const { name, link, price } = req.body;
+    try {
+      const { data, error } = await getSupabase()
+        .from("projected_expenses")
+        .insert([{ name, link, price }])
+        .select()
+        .single();
+      
+      if (error) return res.status(400).json({ error: error.message });
+      res.json(data);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete("/api/projected-expenses/:id", async (req, res) => {
+    const { id } = req.params;
+    try {
+      const { error } = await getSupabase()
+        .from("projected_expenses")
+        .delete()
+        .eq("id", id);
+      
+      if (error) return res.status(500).json({ error: error.message });
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   app.get("/api/stats", async (req, res) => {
     try {
       const supabase = getSupabase();
