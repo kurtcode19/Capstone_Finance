@@ -1,9 +1,21 @@
 import { createClient, type Client } from "@libsql/client";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
 let dbClient: Client | null = null;
 let initialized = false;
+
+const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function generateInviteCode(length = 6): string {
+  const bytes = crypto.randomBytes(length);
+  let code = "";
+  for (let i = 0; i < length; i++) {
+    code += INVITE_ALPHABET[bytes[i] % INVITE_ALPHABET.length];
+  }
+  return code;
+}
 
 export function getDatabaseUrl(): string {
   const url = process.env.TURSO_DATABASE_URL?.trim();
@@ -15,7 +27,6 @@ export function getDatabaseUrl(): string {
     );
   }
 
-  // Zero-config local SQLite file for development
   const dataDir = path.resolve(process.cwd(), "data");
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
@@ -32,6 +43,132 @@ export function getDb(): Client {
   return dbClient;
 }
 
+async function migrateLegacyData(db: Client): Promise<void> {
+  // Check if groups already exist — if so, no legacy migration needed
+  const groupsCount = await db.execute("SELECT COUNT(*) AS cnt FROM groups");
+  if (Number(groupsCount.rows[0]?.cnt || 0) > 0) return;
+
+  // Check if legacy tables exist
+  const tablesRes = await db.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('members', 'transactions', 'projected_expenses', 'settings')"
+  );
+  const legacyTables = new Set(tablesRes.rows.map((r) => String(r.name)));
+  if (!legacyTables.has("members") && !legacyTables.has("transactions")) return;
+
+  const usersRes = await db.execute("SELECT id, email, name FROM users ORDER BY id ASC LIMIT 1");
+  if (usersRes.rows.length === 0) return;
+
+  const ownerId = Number(usersRes.rows[0].id);
+  const ownerName =
+    String(usersRes.rows[0].name || "").trim() ||
+    String(usersRes.rows[0].email).split("@")[0];
+
+  const legacyMembers = legacyTables.has("members")
+    ? (await db.execute("SELECT id, name, created_at FROM members ORDER BY id ASC")).rows
+    : [];
+  const legacyTx = legacyTables.has("transactions")
+    ? (await db.execute("SELECT * FROM transactions ORDER BY id ASC")).rows
+    : [];
+  const legacyBom = legacyTables.has("projected_expenses")
+    ? (await db.execute("SELECT * FROM projected_expenses ORDER BY id ASC")).rows
+    : [];
+
+  if (legacyMembers.length === 0 && legacyTx.length === 0 && legacyBom.length === 0) {
+    return;
+  }
+
+  let fundingGoal = 50000;
+  if (legacyTables.has("settings")) {
+    const goalRes = await db.execute("SELECT value FROM settings WHERE key = 'monthly_goal'");
+    if (goalRes.rows.length > 0) {
+      fundingGoal = Number(goalRes.rows[0].value) || 50000;
+    }
+  }
+
+  const inviteCode = generateInviteCode();
+  const groupRes = await db.execute({
+    sql: `
+      INSERT INTO groups (name, invite_code, funding_goal, split_mode, periodic_due_amount, created_by)
+      VALUES ('Capstone Project', ?, ?, 'equal_goal', 0, ?)
+      RETURNING id
+    `,
+    args: [inviteCode, fundingGoal, ownerId],
+  });
+  const groupId = Number(groupRes.rows[0].id);
+
+  // Add owner as treasurer
+  const memberIdMap = new Map<number, number>();
+  let ownerAdded = false;
+
+  for (const m of legacyMembers) {
+    const mName = String(m.name);
+    const isOwnerMatch = !ownerAdded && mName.toLowerCase() === ownerName.toLowerCase();
+    const inserted = await db.execute({
+      sql: `
+        INSERT INTO group_members (group_id, user_id, display_name, role)
+        VALUES (?, ?, ?, ?)
+        RETURNING id
+      `,
+      args: [groupId, isOwnerMatch ? ownerId : null, mName, isOwnerMatch ? "treasurer" : "member"],
+    });
+    memberIdMap.set(Number(m.id), Number(inserted.rows[0].id));
+    if (isOwnerMatch) ownerAdded = true;
+  }
+
+  if (!ownerAdded) {
+    await db.execute({
+      sql: `
+        INSERT INTO group_members (group_id, user_id, display_name, role)
+        VALUES (?, ?, ?, 'treasurer')
+      `,
+      args: [groupId, ownerId, ownerName],
+    });
+  }
+
+  for (const t of legacyTx) {
+    const oldMemberId = t.member_id === null ? null : Number(t.member_id);
+    const newMemberId = oldMemberId !== null ? memberIdMap.get(oldMemberId) ?? null : null;
+    await db.execute({
+      sql: `
+        INSERT INTO group_transactions
+          (group_id, member_id, type, amount, category, status, proof_ref, date, description, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, 'verified', NULL, ?, ?, ?)
+      `,
+      args: [
+        groupId,
+        newMemberId,
+        String(t.type),
+        Number(t.amount),
+        String(t.category || "General"),
+        String(t.date),
+        String(t.description || ""),
+        ownerId,
+      ],
+    });
+  }
+
+  for (const b of legacyBom) {
+    await db.execute({
+      sql: `
+        INSERT INTO group_projected_expenses (group_id, name, link, price, quantity, purchased)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `,
+      args: [
+        groupId,
+        String(b.name),
+        String(b.link || ""),
+        Number(b.price),
+        Number(b.quantity || 1),
+        Number(b.purchased || 0),
+      ],
+    });
+  }
+
+  console.log(
+    `[db] Migrated legacy single-tenant data into default group #${groupId} (${legacyMembers.length} members, ${legacyTx.length} tx, ${legacyBom.length} BOM items).`
+  );
+}
+
 export async function initDb(): Promise<void> {
   if (initialized) return;
   const db = getDb();
@@ -42,33 +179,58 @@ export async function initDb(): Promise<void> {
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      name TEXT NOT NULL DEFAULT '',
       password_hash TEXT NOT NULL,
+      allowance_amount REAL NOT NULL DEFAULT 0,
+      allowance_cycle TEXT NOT NULL DEFAULT 'weekly',
+      next_allowance_date TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    CREATE TABLE IF NOT EXISTS members (
+    CREATE TABLE IF NOT EXISTS groups (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      name TEXT NOT NULL,
+      invite_code TEXT NOT NULL UNIQUE,
+      funding_goal REAL NOT NULL DEFAULT 0,
+      split_mode TEXT NOT NULL DEFAULT 'equal_goal' CHECK(split_mode IN ('equal_goal', 'fixed_periodic')),
+      periodic_due_amount REAL NOT NULL DEFAULT 0,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    CREATE TABLE IF NOT EXISTS transactions (
+    CREATE TABLE IF NOT EXISTS group_members (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      member_id INTEGER REFERENCES members(id) ON DELETE SET NULL,
+      group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      display_name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('treasurer', 'member')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_group_members_group_id ON group_members(group_id);
+    CREATE INDEX IF NOT EXISTS idx_group_members_user_id ON group_members(user_id);
+
+    CREATE TABLE IF NOT EXISTS group_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+      member_id INTEGER REFERENCES group_members(id) ON DELETE SET NULL,
       type TEXT NOT NULL CHECK(type IN ('contribution', 'expense')),
       amount REAL NOT NULL CHECK(amount > 0),
       category TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'verified' CHECK(status IN ('verified', 'pending')),
+      proof_ref TEXT,
       date TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
-      created_by_email TEXT,
+      created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date DESC);
-    CREATE INDEX IF NOT EXISTS idx_transactions_member_id ON transactions(member_id);
+    CREATE INDEX IF NOT EXISTS idx_group_tx_group_date ON group_transactions(group_id, date DESC);
+    CREATE INDEX IF NOT EXISTS idx_group_tx_member ON group_transactions(member_id);
 
-    CREATE TABLE IF NOT EXISTS projected_expenses (
+    CREATE TABLE IF NOT EXISTS group_projected_expenses (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       link TEXT NOT NULL DEFAULT '',
       price REAL NOT NULL CHECK(price >= 0),
@@ -77,27 +239,61 @@ export async function initDb(): Promise<void> {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    CREATE TABLE IF NOT EXISTS settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
+    CREATE INDEX IF NOT EXISTS idx_group_bom_group_id ON group_projected_expenses(group_id);
+
+    CREATE TABLE IF NOT EXISTS personal_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type TEXT NOT NULL CHECK(type IN ('allowance', 'expense', 'group_transfer')),
+      amount REAL NOT NULL CHECK(amount > 0),
+      category TEXT NOT NULL,
+      wallet TEXT NOT NULL DEFAULT 'cash' CHECK(wallet IN ('cash', 'gcash', 'maya', 'bank')),
+      linked_group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
+      linked_group_tx_id INTEGER REFERENCES group_transactions(id) ON DELETE SET NULL,
+      date TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    INSERT OR IGNORE INTO settings (key, value) VALUES ('monthly_goal', '50000');
+    CREATE INDEX IF NOT EXISTS idx_personal_tx_user_date ON personal_transactions(user_id, date DESC);
+
+    CREATE TABLE IF NOT EXISTS savings_goals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      target_amount REAL NOT NULL CHECK(target_amount > 0),
+      saved_amount REAL NOT NULL DEFAULT 0 CHECK(saved_amount >= 0),
+      deadline TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_savings_goals_user_id ON savings_goals(user_id);
   `);
 
-  // Safe additive migrations for existing databases
-  const projInfo = await db.execute("PRAGMA table_info(projected_expenses)");
-  const projCols = new Set(projInfo.rows.map((r) => String(r.name)));
-  if (!projCols.has("quantity")) {
-    await db.execute(
-      "ALTER TABLE projected_expenses ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1"
-    );
+  // Safe additive column migrations for existing users table
+  const userInfo = await db.execute("PRAGMA table_info(users)");
+  const userCols = new Set(userInfo.rows.map((r) => String(r.name)));
+  if (!userCols.has("name")) {
+    await db.execute("ALTER TABLE users ADD COLUMN name TEXT NOT NULL DEFAULT ''");
   }
-  if (!projCols.has("purchased")) {
-    await db.execute(
-      "ALTER TABLE projected_expenses ADD COLUMN purchased INTEGER NOT NULL DEFAULT 0"
-    );
+  if (!userCols.has("allowance_amount")) {
+    await db.execute("ALTER TABLE users ADD COLUMN allowance_amount REAL NOT NULL DEFAULT 0");
   }
+  if (!userCols.has("allowance_cycle")) {
+    await db.execute("ALTER TABLE users ADD COLUMN allowance_cycle TEXT NOT NULL DEFAULT 'weekly'");
+  }
+  if (!userCols.has("next_allowance_date")) {
+    await db.execute("ALTER TABLE users ADD COLUMN next_allowance_date TEXT");
+  }
+
+  // Backfill blank user names from email prefix
+  await db.execute(`
+    UPDATE users
+    SET name = substr(email, 1, instr(email, '@') - 1)
+    WHERE name = '' AND instr(email, '@') > 1
+  `);
+
+  await migrateLegacyData(db);
 
   initialized = true;
 }

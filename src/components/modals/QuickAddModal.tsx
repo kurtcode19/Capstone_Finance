@@ -1,0 +1,570 @@
+import React, { useEffect, useState } from "react";
+import { format } from "date-fns";
+import { ArrowRightLeft, Users, Wallet } from "lucide-react";
+import { Modal } from "../ui";
+import {
+  CONTRIBUTION_CATEGORIES,
+  EXPENSE_CATEGORIES,
+  PERSONAL_EXPENSE_CATEGORIES,
+  WALLET_OPTIONS,
+  type ContributeToGroupPayload,
+  type GroupMember,
+  type GroupSummary,
+  type GroupTransaction,
+  type GroupTransactionPayload,
+  type PersonalTransaction,
+  type PersonalTransactionPayload,
+  type WalletType,
+} from "../../types";
+
+export type QuickAddPreset = {
+  mode?: "expense" | "allowance" | "pay_group";
+  groupId?: number;
+  amount?: number;
+};
+
+export function QuickAddModal({
+  open,
+  onClose,
+  scope,
+  activeGroup,
+  groups,
+  groupMembers,
+  editingPersonal,
+  editingGroup,
+  preset,
+  onSavePersonal,
+  onContributeToGroup,
+  onSaveGroup,
+}: {
+  open: boolean;
+  onClose: () => void;
+  scope: "personal" | "group";
+  activeGroup: GroupSummary | null;
+  groups: GroupSummary[];
+  groupMembers: GroupMember[];
+  editingPersonal: PersonalTransaction | null;
+  editingGroup: GroupTransaction | null;
+  preset: QuickAddPreset | null;
+  onSavePersonal: (
+    payload: PersonalTransactionPayload,
+    editId?: number
+  ) => Promise<void>;
+  onContributeToGroup: (payload: ContributeToGroupPayload) => Promise<void>;
+  onSaveGroup: (
+    payload: GroupTransactionPayload,
+    editId?: number
+  ) => Promise<void>;
+}) {
+  // Personal state
+  const [personalMode, setPersonalMode] = useState<
+    "expense" | "allowance" | "pay_group"
+  >("expense");
+  const [wallet, setWallet] = useState<WalletType>("cash");
+  const [targetGroupId, setTargetGroupId] = useState<string>("");
+  const [proofRef, setProofRef] = useState("");
+
+  // Group state
+  const [groupType, setGroupType] = useState<"contribution" | "expense">(
+    "contribution"
+  );
+  const [memberId, setMemberId] = useState("");
+
+  // Shared fields
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("");
+  const [date, setDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const isEditing = Boolean(editingPersonal || editingGroup);
+
+  useEffect(() => {
+    if (!open) return;
+
+    if (editingPersonal) {
+      setPersonalMode(
+        editingPersonal.type === "allowance" ? "allowance" : "expense"
+      );
+      setAmount(String(editingPersonal.amount));
+      setWallet(editingPersonal.wallet);
+      setCategory(editingPersonal.category);
+      setDate(editingPersonal.date);
+      setNote(editingPersonal.note || "");
+      return;
+    }
+
+    if (editingGroup) {
+      setGroupType(editingGroup.type);
+      setAmount(String(editingGroup.amount));
+      setMemberId(editingGroup.member_id ? String(editingGroup.member_id) : "");
+      setCategory(editingGroup.category);
+      setDate(editingGroup.date);
+      setNote(editingGroup.description || "");
+      setProofRef(editingGroup.proof_ref || "");
+      return;
+    }
+
+    // Fresh entry
+    setDate(format(new Date(), "yyyy-MM-dd"));
+    setNote("");
+    setProofRef("");
+
+    if (scope === "personal") {
+      const nextMode = preset?.mode || "expense";
+      setPersonalMode(nextMode);
+      setAmount(preset?.amount ? String(preset.amount) : "");
+      setWallet(nextMode === "pay_group" ? "gcash" : "cash");
+      setCategory(
+        nextMode === "allowance" ? "Allowance" : PERSONAL_EXPENSE_CATEGORIES[0]
+      );
+      setTargetGroupId(
+        preset?.groupId
+          ? String(preset.groupId)
+          : groups[0]
+            ? String(groups[0].id)
+            : ""
+      );
+    } else {
+      setGroupType("contribution");
+      setAmount("");
+      setMemberId("");
+      setCategory(CONTRIBUTION_CATEGORIES[0]);
+    }
+  }, [open, scope, editingPersonal, editingGroup, preset, groups]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedAmount = parseFloat(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) return;
+
+    setSubmitting(true);
+    try {
+      if (scope === "personal") {
+        if (personalMode === "pay_group" && !editingPersonal) {
+          const gid = parseInt(targetGroupId, 10);
+          if (!gid) return;
+          await onContributeToGroup({
+            groupId: gid,
+            amount: parsedAmount,
+            wallet,
+            date,
+            proofRef: proofRef.trim() || undefined,
+            note: note.trim() || undefined,
+          });
+        } else {
+          await onSavePersonal(
+            {
+              type:
+                editingPersonal?.type === "group_transfer"
+                  ? "group_transfer"
+                  : personalMode === "allowance"
+                    ? "allowance"
+                    : "expense",
+              amount: parsedAmount,
+              wallet,
+              category:
+                personalMode === "allowance"
+                  ? "Allowance"
+                  : category || PERSONAL_EXPENSE_CATEGORIES[0],
+              date,
+              note: note.trim(),
+            },
+            editingPersonal?.id
+          );
+        }
+      } else {
+        if (groupType === "contribution" && !memberId) return;
+        await onSaveGroup(
+          {
+            type: groupType,
+            amount: parsedAmount,
+            member_id:
+              groupType === "contribution" ? parseInt(memberId, 10) : null,
+            category:
+              category ||
+              (groupType === "contribution"
+                ? CONTRIBUTION_CATEGORIES[0]
+                : EXPENSE_CATEGORIES[0]),
+            date,
+            description: note.trim(),
+            proof_ref: proofRef.trim() || undefined,
+          },
+          editingGroup?.id
+        );
+      }
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const title = isEditing
+    ? "Edit transaction"
+    : scope === "personal"
+      ? personalMode === "pay_group"
+        ? "Pay group contribution"
+        : "Record personal transaction"
+      : "Record group transaction";
+
+  return (
+    <Modal open={open} onClose={onClose} title={title}>
+      {/* Prominent Context Badge */}
+      <div
+        className={`mb-5 flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold ${
+          scope === "personal"
+            ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/70"
+            : "bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200/70"
+        }`}
+      >
+        {scope === "personal" ? (
+          <>
+            <Wallet className="h-3.5 w-3.5" />
+            <span>Logging to: My Wallet (Personal)</span>
+          </>
+        ) : (
+          <>
+            <Users className="h-3.5 w-3.5" />
+            <span>
+              Logging to: {activeGroup?.name || "Group"} (Shared)
+            </span>
+          </>
+        )}
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Mode Switcher */}
+        {scope === "personal" && !editingPersonal && (
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setPersonalMode("expense");
+                setCategory(PERSONAL_EXPENSE_CATEGORIES[0]);
+              }}
+              className={`rounded-lg py-2 text-xs font-medium transition-all ${
+                personalMode === "expense"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Expense
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPersonalMode("allowance");
+                setCategory("Allowance");
+              }}
+              className={`rounded-lg py-2 text-xs font-medium transition-all ${
+                personalMode === "allowance"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Allowance
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPersonalMode("pay_group");
+                setWallet("gcash");
+              }}
+              disabled={groups.length === 0}
+              className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition-all disabled:opacity-40 ${
+                personalMode === "pay_group"
+                  ? "bg-white text-indigo-700 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <ArrowRightLeft className="h-3 w-3" />
+              Pay group
+            </button>
+          </div>
+        )}
+
+        {scope === "group" && (
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setGroupType("contribution");
+                setCategory(CONTRIBUTION_CATEGORIES[0]);
+              }}
+              className={`rounded-lg py-2 text-sm font-medium transition-all ${
+                groupType === "contribution"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Contribution
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setGroupType("expense");
+                setCategory(EXPENSE_CATEGORIES[0]);
+              }}
+              className={`rounded-lg py-2 text-sm font-medium transition-all ${
+                groupType === "expense"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Expense
+            </button>
+          </div>
+        )}
+
+        {/* Amount + Date */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-slate-600">Amount</label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">
+                ₱
+              </span>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="0.00"
+                className="field-input num pl-8"
+                autoFocus
+                required
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-slate-600">Date</label>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="field-input"
+              required
+            />
+          </div>
+        </div>
+
+        {/* Personal-Specific Fields */}
+        {scope === "personal" && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-600">
+                  Payment wallet
+                </label>
+                <select
+                  value={wallet}
+                  onChange={(e) => setWallet(e.target.value as WalletType)}
+                  className="field-input"
+                >
+                  {WALLET_OPTIONS.map((w) => (
+                    <option key={w.value} value={w.value}>
+                      {w.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {personalMode === "pay_group" ? (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-slate-600">
+                    Destination group
+                  </label>
+                  <select
+                    value={targetGroupId}
+                    onChange={(e) => setTargetGroupId(e.target.value)}
+                    className="field-input"
+                    required
+                  >
+                    <option value="">Select group</option>
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-slate-600">
+                    Category
+                  </label>
+                  {personalMode === "allowance" ? (
+                    <input
+                      type="text"
+                      value="Allowance"
+                      readOnly
+                      className="field-input bg-slate-50 text-slate-500"
+                    />
+                  ) : (
+                    <select
+                      value={
+                        PERSONAL_EXPENSE_CATEGORIES.includes(category)
+                          ? category
+                          : PERSONAL_EXPENSE_CATEGORIES[0]
+                      }
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="field-input"
+                    >
+                      {PERSONAL_EXPENSE_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {personalMode === "pay_group" && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-600">
+                  GCash / Receipt reference (optional)
+                </label>
+                <input
+                  type="text"
+                  value={proofRef}
+                  onChange={(e) => setProofRef(e.target.value)}
+                  placeholder="e.g. GCash Ref #10294857"
+                  className="field-input"
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Group-Specific Fields */}
+        {scope === "group" && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {groupType === "contribution" && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-slate-600">
+                    Member
+                  </label>
+                  <select
+                    value={memberId}
+                    onChange={(e) => setMemberId(e.target.value)}
+                    className="field-input"
+                    required
+                  >
+                    <option value="">Select member</option>
+                    {groupMembers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.display_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div
+                className={`space-y-1.5 ${
+                  groupType === "expense" ? "sm:col-span-2" : ""
+                }`}
+              >
+                <label className="text-xs font-medium text-slate-600">
+                  Category
+                </label>
+                <select
+                  value={
+                    (groupType === "contribution"
+                      ? CONTRIBUTION_CATEGORIES
+                      : EXPENSE_CATEGORIES
+                    ).includes(category)
+                      ? category
+                      : groupType === "contribution"
+                        ? CONTRIBUTION_CATEGORIES[0]
+                        : EXPENSE_CATEGORIES[0]
+                  }
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="field-input"
+                >
+                  {(groupType === "contribution"
+                    ? CONTRIBUTION_CATEGORIES
+                    : EXPENSE_CATEGORIES
+                  ).map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {groupType === "contribution" && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-600">
+                  Proof / Reference number (optional)
+                </label>
+                <input
+                  type="text"
+                  value={proofRef}
+                  onChange={(e) => setProofRef(e.target.value)}
+                  placeholder="e.g. GCash Ref #..."
+                  className="field-input"
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Note / Description */}
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-slate-600">
+            {scope === "personal" ? "Note" : "Description"}
+          </label>
+          <input
+            type="text"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={
+              scope === "personal"
+                ? personalMode === "pay_group"
+                  ? "e.g. Week 4 share"
+                  : "e.g. Lunch at cafeteria"
+                : "e.g. ESP32-S3 board & jumper wires"
+            }
+            className="field-input"
+          />
+        </div>
+
+        <div className="flex justify-end gap-2.5 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={submitting}
+            className={`rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50 ${
+              scope === "personal" && personalMode === "pay_group"
+                ? "bg-indigo-600 hover:bg-indigo-700"
+                : scope === "personal"
+                  ? "bg-brand-600 hover:bg-brand-700"
+                  : "bg-indigo-600 hover:bg-indigo-700"
+            }`}
+          >
+            {submitting
+              ? "Saving..."
+              : isEditing
+                ? "Save changes"
+                : scope === "personal" && personalMode === "pay_group"
+                  ? "Transfer to group"
+                  : "Record transaction"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

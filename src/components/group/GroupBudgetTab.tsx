@@ -8,22 +8,29 @@ import {
   ShoppingCart,
   Trash2,
 } from "lucide-react";
-import { ConfirmDialog, Modal, formatPeso } from "./ui";
-import type { ProjectedExpense, ProjectedExpensePayload } from "../types";
+import { ConfirmDialog, Modal, formatPeso } from "../ui";
+import {
+  EXPENSE_CATEGORIES,
+  type ProjectedExpense,
+  type ProjectedExpensePayload,
+} from "../../types";
 
-export function BudgetTab({
+export function GroupBudgetTab({
   expenses,
   currentBalance,
   onAdd,
   onUpdate,
-  onMarkPurchased,
+  onBuy,
   onDelete,
 }: {
   expenses: ProjectedExpense[];
   currentBalance: number;
   onAdd: (exp: ProjectedExpensePayload) => Promise<void>;
   onUpdate: (id: number, exp: ProjectedExpensePayload) => Promise<void>;
-  onMarkPurchased: (id: number, recordAsExpense: boolean) => Promise<void>;
+  onBuy: (
+    id: number,
+    payload: { actualPrice?: number; category?: string; recordAsExpense: boolean }
+  ) => Promise<void>;
   onDelete: (id: number) => void;
 }) {
   const [name, setName] = useState("");
@@ -33,9 +40,12 @@ export function BudgetTab({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Upgraded Buy Modal state (actualPrice + category for shipping/discounts)
   const [purchaseTarget, setPurchaseTarget] = useState<ProjectedExpense | null>(
     null
   );
+  const [actualPrice, setActualPrice] = useState("");
+  const [buyCategory, setBuyCategory] = useState(EXPENSE_CATEGORIES[0]);
   const [recordAsExpense, setRecordAsExpense] = useState(true);
   const [purchasing, setPurchasing] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProjectedExpense | null>(
@@ -64,6 +74,13 @@ export function BudgetTab({
     setLink(exp.link || "");
     setPrice(String(exp.price));
     setQuantity(String(exp.quantity || 1));
+  };
+
+  const openBuyModal = (exp: ProjectedExpense) => {
+    setPurchaseTarget(exp);
+    setActualPrice(String(exp.price * (exp.quantity || 1)));
+    setBuyCategory(EXPENSE_CATEGORIES[0]);
+    setRecordAsExpense(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -95,13 +112,17 @@ export function BudgetTab({
     }
   };
 
-  const handleConfirmPurchase = async () => {
+  const handleConfirmPurchase = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!purchaseTarget) return;
     setPurchasing(true);
     try {
-      await onMarkPurchased(purchaseTarget.id, recordAsExpense);
+      await onBuy(purchaseTarget.id, {
+        actualPrice: parseFloat(actualPrice) || 0,
+        category: buyCategory,
+        recordAsExpense,
+      });
       setPurchaseTarget(null);
-      setRecordAsExpense(true);
     } finally {
       setPurchasing(false);
     }
@@ -112,11 +133,10 @@ export function BudgetTab({
 
   return (
     <div className="space-y-6">
-      {/* Budget vs Balance Summary */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="surface-card rounded-2xl p-5">
           <p className="text-xs font-medium text-slate-500">
-            Available cash balance
+            Available group cash
           </p>
           <p className="num mt-1 font-mono text-xl font-semibold text-slate-900">
             {formatPeso(currentBalance)}
@@ -151,7 +171,6 @@ export function BudgetTab({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Add / Edit Component Form */}
         <div className="surface-card h-fit rounded-2xl p-6 lg:col-span-4">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-semibold text-slate-900">
@@ -168,7 +187,7 @@ export function BudgetTab({
             )}
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
-            Build your capstone bill of materials and track estimated costs.
+            Plan hardware parts, quantities, and supplier links.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
@@ -208,9 +227,7 @@ export function BudgetTab({
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-600">
-                  Qty
-                </label>
+                <label className="text-xs font-medium text-slate-600">Qty</label>
                 <input
                   type="number"
                   min="1"
@@ -238,7 +255,7 @@ export function BudgetTab({
 
             {previewSubtotal > 0 && (
               <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs">
-                <span className="text-slate-500">Line subtotal</span>
+                <span className="text-slate-500">Estimated subtotal</span>
                 <span className="num font-semibold text-slate-900">
                   {formatPeso(previewSubtotal)}
                 </span>
@@ -248,7 +265,7 @@ export function BudgetTab({
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               {submitting
@@ -260,7 +277,6 @@ export function BudgetTab({
           </form>
         </div>
 
-        {/* Component List */}
         <div className="surface-card rounded-2xl p-6 lg:col-span-8">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-base font-semibold text-slate-900">
@@ -277,9 +293,6 @@ export function BudgetTab({
               <Package className="mb-3 h-8 w-8 text-slate-300" />
               <p className="text-sm font-medium text-slate-700">
                 No components planned yet
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                List your project parts to compare costs against available cash.
               </p>
             </div>
           ) : (
@@ -305,42 +318,38 @@ export function BudgetTab({
                         }`}
                       >
                         <td className="py-3.5 pr-4">
-                          <div className="flex items-start gap-2.5">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                  className={`font-medium text-slate-900 ${
-                                    exp.purchased ? "line-through" : ""
-                                  }`}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`font-medium text-slate-900 ${
+                                exp.purchased ? "line-through" : ""
+                              }`}
+                            >
+                              {exp.name}
+                            </span>
+                            {exp.purchased && (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                                <CheckCircle2 className="h-3 w-3" />
+                                Purchased
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-3 text-xs text-slate-400">
+                            <span className="num">
+                              {formatPeso(exp.price)} each
+                            </span>
+                            {exp.link &&
+                              (exp.link.startsWith("http://") ||
+                                exp.link.startsWith("https://")) && (
+                                <a
+                                  href={exp.link}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-700"
                                 >
-                                  {exp.name}
-                                </span>
-                                {exp.purchased && (
-                                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                                    <CheckCircle2 className="h-3 w-3" />
-                                    Purchased
-                                  </span>
-                                )}
-                              </div>
-                              <div className="mt-0.5 flex items-center gap-3 text-xs text-slate-400">
-                                <span className="num">
-                                  {formatPeso(exp.price)} each
-                                </span>
-                                {exp.link &&
-                                  (exp.link.startsWith("http://") ||
-                                    exp.link.startsWith("https://")) && (
-                                    <a
-                                      href={exp.link}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 font-medium text-brand-600 hover:text-brand-700"
-                                    >
-                                      <ExternalLink className="h-3 w-3" />
-                                      Link
-                                    </a>
-                                  )}
-                              </div>
-                            </div>
+                                  <ExternalLink className="h-3 w-3" />
+                                  Link
+                                </a>
+                              )}
                           </div>
                         </td>
                         <td className="num whitespace-nowrap py-3.5 pr-4 text-right text-slate-600">
@@ -354,9 +363,8 @@ export function BudgetTab({
                             {!exp.purchased && (
                               <button
                                 type="button"
-                                onClick={() => setPurchaseTarget(exp)}
-                                title="Mark as purchased"
-                                className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
+                                onClick={() => openBuyModal(exp)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
                               >
                                 <ShoppingCart className="h-3.5 w-3.5" />
                                 <span className="hidden sm:inline">Buy</span>
@@ -365,7 +373,6 @@ export function BudgetTab({
                             <button
                               type="button"
                               onClick={() => startEdit(exp)}
-                              aria-label={`Edit ${exp.name}`}
                               className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
                             >
                               <Pencil className="h-3.5 w-3.5" />
@@ -373,7 +380,6 @@ export function BudgetTab({
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(exp)}
-                              aria-label={`Delete ${exp.name}`}
                               className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -390,54 +396,94 @@ export function BudgetTab({
         </div>
       </div>
 
-      {/* Purchase Confirmation Modal */}
+      {/* Upgraded Purchase Modal (actualPrice + category) */}
       <Modal
         open={Boolean(purchaseTarget)}
         onClose={() => setPurchaseTarget(null)}
-        title="Mark component as purchased"
+        title="Confirm component purchase"
         description={
           purchaseTarget
-            ? `${purchaseTarget.name} · ${formatPeso(
-                purchaseTarget.price * (purchaseTarget.quantity || 1)
-              )}`
+            ? `${purchaseTarget.name} (×${purchaseTarget.quantity || 1})`
             : ""
         }
       >
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-          <input
-            type="checkbox"
-            checked={recordAsExpense}
-            onChange={(e) => setRecordAsExpense(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
-          />
-          <div className="text-sm">
-            <p className="font-medium text-slate-900">
-              Also log this as an expense in the ledger
-            </p>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Automatically deducts the total from your available cash balance
-              under Hardware &amp; Components.
-            </p>
-          </div>
-        </label>
+        <form onSubmit={handleConfirmPurchase} className="space-y-4">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <input
+              type="checkbox"
+              checked={recordAsExpense}
+              onChange={(e) => setRecordAsExpense(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+            />
+            <div className="text-sm">
+              <p className="font-medium text-slate-900">
+                Log as expense in the group ledger
+              </p>
+              <p className="text-xs text-slate-500">
+                Adjust the actual price below to include shipping fees or
+                discounts.
+              </p>
+            </div>
+          </label>
 
-        <div className="mt-6 flex items-center justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={() => setPurchaseTarget(null)}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={purchasing}
-            onClick={handleConfirmPurchase}
-            className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
-          >
-            {purchasing ? "Saving..." : "Confirm purchase"}
-          </button>
-        </div>
+          {recordAsExpense && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-600">
+                  Actual amount paid
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">
+                    ₱
+                  </span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={actualPrice}
+                    onChange={(e) => setActualPrice(e.target.value)}
+                    className="field-input num pl-8"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-600">
+                  Expense category
+                </label>
+                <select
+                  value={buyCategory}
+                  onChange={(e) => setBuyCategory(e.target.value)}
+                  className="field-input"
+                >
+                  {EXPENSE_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setPurchaseTarget(null)}
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={purchasing}
+              className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {purchasing ? "Saving..." : "Confirm purchase"}
+            </button>
+          </div>
+        </form>
       </Modal>
 
       <ConfirmDialog
@@ -448,7 +494,7 @@ export function BudgetTab({
             ? `Remove "${deleteTarget.name}" from your bill of materials?`
             : ""
         }
-        confirmLabel="Remove component"
+        confirmLabel="Remove"
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => {
           if (deleteTarget) {

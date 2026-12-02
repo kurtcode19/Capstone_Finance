@@ -11,6 +11,7 @@ export function AuthScreen({
   onToast: ToastHandler;
 }) {
   const [isLogin, setIsLogin] = useState(true);
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -24,7 +25,7 @@ export function AuthScreen({
         onToast("Signed in");
         onAuthSuccess(user);
       } else {
-        const { user } = await api.register(email, password);
+        const { user } = await api.register(email, password, name);
         onToast("Account created");
         onAuthSuccess(user);
       }
@@ -50,31 +51,31 @@ export function AuthScreen({
 
         <div className="max-w-md space-y-6">
           <h1 className="text-4xl font-semibold leading-[1.15] tracking-tight text-white">
-            Shared project finances, clear to every member.
+            Personal allowance and group project funds, in one hub.
           </h1>
           <p className="text-base leading-relaxed text-slate-400">
-            Track weekly pool contributions, log hardware expenses, and plan
-            your bill of materials from one workspace.
+            Track your daily safe-to-spend budget across Cash, GCash, Maya, and
+            Bank — and settle group project contributions with one click.
           </p>
 
           <ul className="space-y-3 pt-2 text-sm text-slate-300">
             <li className="flex items-center gap-2.5">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-500" />
-              Live group cash balance and funding goal progress
+              Daily safe-to-spend limit synced with allowance &amp; group dues
             </li>
             <li className="flex items-center gap-2.5">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-500" />
-              Per-member contribution tracking and equal-share status
+              Multi-group project treasuries with 6-char invite codes
             </li>
             <li className="flex items-center gap-2.5">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-500" />
-              Projected bill of materials with one-click expense logging
+              Atomic cross-ledger transfers from your wallet to any project
             </li>
           </ul>
         </div>
 
         <p className="text-xs text-slate-500">
-          Capstone Finance · Always-on team treasury
+          Capstone Finance · Student Finance Hub
         </p>
       </div>
 
@@ -96,8 +97,8 @@ export function AuthScreen({
             </h2>
             <p className="mt-1.5 text-sm text-slate-500">
               {isLogin
-                ? "Enter your team credentials to open the treasury."
-                : "Set up an account to manage your group's funds."}
+                ? "Open your personal wallet and group workspaces."
+                : "Start tracking your allowance and shared projects."}
             </p>
           </div>
 
@@ -105,6 +106,23 @@ export function AuthScreen({
             onSubmit={handleAuth}
             className="surface-card space-y-4 rounded-2xl p-6"
           >
+            {!isLogin && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-slate-600">
+                  Full name
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="field-input"
+                  placeholder="e.g. Juan Dela Cruz"
+                  autoComplete="name"
+                  required
+                />
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-slate-600">
                 Email address
@@ -147,7 +165,7 @@ export function AuthScreen({
           </form>
 
           <p className="mt-6 text-center text-sm text-slate-500">
-            {isLogin ? "New to the team? " : "Already have an account? "}
+            {isLogin ? "New here? " : "Already have an account? "}
             <button
               type="button"
               onClick={() => setIsLogin(!isLogin)}

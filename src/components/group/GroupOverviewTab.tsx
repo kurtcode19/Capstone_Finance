@@ -3,6 +3,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Check,
+  Clock,
   Pencil,
   Plus,
   Receipt,
@@ -20,12 +21,18 @@ import {
   YAxis,
 } from "recharts";
 import { format, parseISO } from "date-fns";
-import { SegmentedControl, formatPeso } from "./ui";
-import type { Member, Stats, Transaction } from "../types";
+import { SegmentedControl, formatPeso } from "../ui";
+import type {
+  GroupMember,
+  GroupStats,
+  GroupSummary,
+  GroupTransaction,
+} from "../../types";
 
-const CHART_COLORS = ["#0F766E", "#2563EB", "#D97706", "#7C3AED", "#E11D48"];
+const CHART_COLORS = ["#4F46E5", "#D97706", "#0F766E", "#7C3AED", "#E11D48"];
 
-export function DashboardTab({
+export function GroupOverviewTab({
+  group,
   stats,
   members,
   transactions,
@@ -34,11 +41,12 @@ export function DashboardTab({
   onNavigateLedger,
   onUpdateGoal,
 }: {
-  stats: Stats | null;
-  members: Member[];
-  transactions: Transaction[];
+  group: GroupSummary;
+  stats: GroupStats | null;
+  members: GroupMember[];
+  transactions: GroupTransaction[];
   onOpenNewTransaction: () => void;
-  onEditTransaction: (tx: Transaction) => void;
+  onEditTransaction: (tx: GroupTransaction) => void;
   onNavigateLedger: () => void;
   onUpdateGoal: (newGoal: number) => Promise<void>;
 }) {
@@ -48,29 +56,32 @@ export function DashboardTab({
   const [goalInput, setGoalInput] = useState("");
   const [savingGoal, setSavingGoal] = useState(false);
 
-  const monthlyGoal = stats?.monthlyGoal || 50000;
+  const isTreasurer = group.role === "treasurer";
+  const fundingGoal = stats?.fundingGoal ?? group.funding_goal;
   const totalContributions = stats?.totalContributions || 0;
+  const pendingContributions = stats?.pendingContributions || 0;
+  const pendingCount = stats?.pendingCount || 0;
   const totalExpenses = stats?.totalExpenses || 0;
   const balance = stats?.balance || 0;
-  const progressPct = Math.min(
-    100,
-    Math.round((totalContributions / Math.max(1, monthlyGoal)) * 100)
-  );
-  const remainingToGoal = Math.max(0, monthlyGoal - totalContributions);
+  const progressPct =
+    fundingGoal > 0
+      ? Math.min(100, Math.round((totalContributions / fundingGoal) * 100))
+      : 0;
+  const remainingToGoal = Math.max(0, fundingGoal - totalContributions);
 
   const recentTransactions = transactions.slice(0, 5);
   const categoryBreakdown = stats?.categoryBreakdown || [];
   const maxCategory = categoryBreakdown[0]?.amount || 1;
 
   const startEditGoal = () => {
-    setGoalInput(String(monthlyGoal));
+    setGoalInput(String(fundingGoal));
     setEditingGoal(true);
   };
 
   const handleSaveGoal = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = parseFloat(goalInput);
-    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    if (!Number.isFinite(parsed) || parsed < 0) return;
     setSavingGoal(true);
     try {
       await onUpdateGoal(parsed);
@@ -82,14 +93,19 @@ export function DashboardTab({
 
   return (
     <div className="space-y-6">
-      {/* Signature Treasury Balance Hero */}
+      {/* Indigo-Accented Group Treasury Hero */}
       <section className="rounded-2xl bg-slate-950 p-6 text-white shadow-sm sm:p-8">
         <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
           <div className="space-y-5 lg:col-span-7">
             <div>
-              <p className="text-sm font-medium text-slate-400">
-                Available cash balance
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-medium text-indigo-300">
+                  Shared treasury balance
+                </p>
+                <span className="rounded-md bg-indigo-500/20 px-2 py-0.5 text-[11px] font-semibold capitalize text-indigo-200">
+                  {group.role}
+                </span>
+              </div>
               <p className="num mt-1.5 font-mono text-4xl font-semibold tracking-tight text-white sm:text-5xl">
                 {formatPeso(balance)}
               </p>
@@ -101,7 +117,7 @@ export function DashboardTab({
                   <ArrowDownLeft className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="text-xs text-slate-400">Total contributions</p>
+                  <p className="text-xs text-slate-400">Verified pool</p>
                   <p className="num text-sm font-semibold text-white">
                     {formatPeso(totalContributions)}
                   </p>
@@ -119,6 +135,24 @@ export function DashboardTab({
                   </p>
                 </div>
               </div>
+
+              {pendingCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onNavigateLedger}
+                  className="flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-1.5 text-left transition-colors hover:bg-amber-500/25"
+                >
+                  <Clock className="h-4 w-4 text-amber-400" />
+                  <div>
+                    <p className="text-[11px] text-amber-300">
+                      {pendingCount} pending verification
+                    </p>
+                    <p className="num text-xs font-semibold text-amber-200">
+                      {formatPeso(pendingContributions)}
+                    </p>
+                  </div>
+                </button>
+              )}
             </div>
           </div>
 
@@ -128,16 +162,17 @@ export function DashboardTab({
               <p className="text-xs font-medium text-slate-300">
                 Funding goal progress
               </p>
-              {!editingGoal ? (
+              {isTreasurer && !editingGoal && (
                 <button
                   type="button"
                   onClick={startEditGoal}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white"
                 >
                   <Pencil className="h-3 w-3" />
                   Edit goal
                 </button>
-              ) : (
+              )}
+              {editingGoal && (
                 <button
                   type="button"
                   onClick={() => setEditingGoal(false)}
@@ -159,11 +194,11 @@ export function DashboardTab({
                   </span>
                   <input
                     type="number"
-                    min="1"
+                    min="0"
                     step="100"
                     value={goalInput}
                     onChange={(e) => setGoalInput(e.target.value)}
-                    className="num w-full rounded-lg border border-white/20 bg-slate-900 py-2 pl-7 pr-3 text-sm text-white focus:border-brand-500 focus:outline-none"
+                    className="num w-full rounded-lg border border-white/20 bg-slate-900 py-2 pl-7 pr-3 text-sm text-white focus:border-indigo-400 focus:outline-none"
                     autoFocus
                     required
                   />
@@ -171,7 +206,7 @@ export function DashboardTab({
                 <button
                   type="submit"
                   disabled={savingGoal}
-                  className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-500 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                 >
                   <Check className="h-3.5 w-3.5" />
                   Save
@@ -184,19 +219,21 @@ export function DashboardTab({
                     {progressPct}%
                   </span>
                   <span className="num text-xs text-slate-400">
-                    Target {formatPeso(monthlyGoal, 0)}
+                    Target {formatPeso(fundingGoal, 0)}
                   </span>
                 </div>
                 <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
                   <div
                     style={{ width: `${progressPct}%` }}
-                    className="h-full rounded-full bg-brand-500 transition-all duration-700"
+                    className="h-full rounded-full bg-indigo-500 transition-all duration-700"
                   />
                 </div>
                 <p className="mt-2.5 text-xs text-slate-400">
                   {remainingToGoal > 0
                     ? `${formatPeso(remainingToGoal, 0)} remaining to reach target`
-                    : "Funding goal reached"}
+                    : fundingGoal > 0
+                      ? "Funding goal reached"
+                      : "No funding goal set"}
                 </p>
               </>
             )}
@@ -213,7 +250,7 @@ export function DashboardTab({
                 Member contributions
               </h3>
               <p className="text-xs text-slate-500">
-                Pool breakdown across team members
+                Verified pool breakdown across teammates
               </p>
             </div>
             <SegmentedControl
@@ -227,8 +264,8 @@ export function DashboardTab({
           </div>
 
           {members.length === 0 ? (
-            <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 text-center text-sm text-slate-500">
-              Add team members to visualize their contributions.
+            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
+              Add team members to visualize contributions.
             </div>
           ) : (
             <div className="h-64 w-full">
@@ -262,11 +299,10 @@ export function DashboardTab({
                   />
                   <Tooltip
                     cursor={{ fill: "#F8FAFC" }}
-                    formatter={(value: any) => formatPeso(Number(value))}
+                    formatter={(v: any) => formatPeso(Number(v))}
                     contentStyle={{
                       borderRadius: "12px",
                       border: "1px solid #E2E8F0",
-                      boxShadow: "0 10px 25px -5px rgb(15 23 42 / 0.08)",
                       fontSize: "12px",
                     }}
                   />
@@ -274,7 +310,7 @@ export function DashboardTab({
                     <Bar
                       dataKey="total_contribution"
                       name="Contributed"
-                      fill="#0F766E"
+                      fill="#4F46E5"
                       radius={[6, 6, 0, 0]}
                       barSize={30}
                     />
@@ -282,7 +318,7 @@ export function DashboardTab({
                     members.map((m, idx) => (
                       <Bar
                         key={m.id}
-                        dataKey={m.name}
+                        dataKey={m.display_name}
                         stackId="a"
                         fill={CHART_COLORS[idx % CHART_COLORS.length]}
                         radius={
@@ -307,7 +343,7 @@ export function DashboardTab({
                 Contribution trend
               </h3>
               <p className="text-xs text-slate-500">
-                Cash inflow over time
+                Verified project inflow over time
               </p>
             </div>
             <SegmentedControl
@@ -322,8 +358,8 @@ export function DashboardTab({
           </div>
 
           {totalContributions === 0 ? (
-            <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 text-center text-sm text-slate-500">
-              Record a contribution to see inflow trends.
+            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
+              Verified contributions will chart here.
             </div>
           ) : (
             <div className="h-64 w-full">
@@ -339,7 +375,7 @@ export function DashboardTab({
                 >
                   <defs>
                     <linearGradient
-                      id="inflowFill"
+                      id="groupInflowFill"
                       x1="0"
                       y1="0"
                       x2="0"
@@ -347,12 +383,12 @@ export function DashboardTab({
                     >
                       <stop
                         offset="5%"
-                        stopColor="#0F766E"
-                        stopOpacity={0.18}
+                        stopColor="#4F46E5"
+                        stopOpacity={0.2}
                       />
                       <stop
                         offset="95%"
-                        stopColor="#0F766E"
+                        stopColor="#4F46E5"
                         stopOpacity={0}
                       />
                     </linearGradient>
@@ -384,11 +420,10 @@ export function DashboardTab({
                     }
                   />
                   <Tooltip
-                    formatter={(value: any) => formatPeso(Number(value))}
+                    formatter={(v: any) => formatPeso(Number(v))}
                     contentStyle={{
                       borderRadius: "12px",
                       border: "1px solid #E2E8F0",
-                      boxShadow: "0 10px 25px -5px rgb(15 23 42 / 0.08)",
                       fontSize: "12px",
                     }}
                   />
@@ -396,10 +431,9 @@ export function DashboardTab({
                     type="monotone"
                     dataKey="amount"
                     name="Contributions"
-                    stroke="#0F766E"
+                    stroke="#4F46E5"
                     strokeWidth={2.5}
-                    fillOpacity={1}
-                    fill="url(#inflowFill)"
+                    fill="url(#groupInflowFill)"
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -417,14 +451,14 @@ export function DashboardTab({
                 Recent activity
               </h3>
               <p className="text-xs text-slate-500">
-                Latest contributions and expenses
+                Latest contributions and project expenses
               </p>
             </div>
             {transactions.length > 0 && (
               <button
                 type="button"
                 onClick={onNavigateLedger}
-                className="text-xs font-semibold text-brand-600 hover:text-brand-700"
+                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
               >
                 View full ledger
               </button>
@@ -437,13 +471,10 @@ export function DashboardTab({
               <p className="text-sm font-medium text-slate-700">
                 No transactions yet
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Log your first contribution or project expense to get started.
-              </p>
               <button
                 type="button"
                 onClick={onOpenNewTransaction}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Record transaction
@@ -455,26 +486,37 @@ export function DashboardTab({
                 <div
                   key={t.id}
                   onClick={() => onEditTransaction(t)}
-                  className="flex cursor-pointer items-center justify-between gap-4 py-3.5 transition-colors hover:bg-slate-50/70 -mx-2 px-2 rounded-xl"
+                  className="-mx-2 flex cursor-pointer items-center justify-between gap-4 rounded-xl px-2 py-3.5 transition-colors hover:bg-slate-50/70"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                        t.type === "contribution"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-rose-50 text-rose-700"
+                        t.status === "pending"
+                          ? "bg-amber-50 text-amber-700"
+                          : t.type === "contribution"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-rose-50 text-rose-700"
                       }`}
                     >
-                      {t.type === "contribution" ? (
+                      {t.status === "pending" ? (
+                        <Clock className="h-4 w-4" />
+                      ) : t.type === "contribution" ? (
                         <ArrowDownLeft className="h-4 w-4" />
                       ) : (
                         <ArrowUpRight className="h-4 w-4" />
                       )}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">
-                        {t.description || t.category}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-medium text-slate-900">
+                          {t.description || t.category}
+                        </p>
+                        {t.status === "pending" && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            Pending
+                          </span>
+                        )}
+                      </div>
                       <p className="truncate text-xs text-slate-500">
                         {format(parseISO(t.date), "MMM d, yyyy")}
                         {t.member_name ? ` · ${t.member_name}` : ` · ${t.category}`}
@@ -508,7 +550,7 @@ export function DashboardTab({
           </div>
 
           {categoryBreakdown.length === 0 ? (
-            <div className="flex h-48 items-center justify-center rounded-xl border border-dashed border-slate-200 px-4 text-center text-sm text-slate-500">
+            <div className="flex h-48 items-center justify-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
               No expenses logged yet.
             </div>
           ) : (
@@ -538,7 +580,7 @@ export function DashboardTab({
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                       <div
                         style={{ width: `${width}%` }}
-                        className="h-full rounded-full bg-slate-800"
+                        className="h-full rounded-full bg-indigo-600"
                       />
                     </div>
                   </div>

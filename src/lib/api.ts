@@ -1,11 +1,22 @@
 import type {
+  AllowanceCycle,
   AuthUser,
-  Member,
+  ContributeToGroupPayload,
+  GroupMember,
+  GroupObligation,
+  GroupStats,
+  GroupSummary,
+  GroupTransaction,
+  GroupTransactionPayload,
+  PersonalTransaction,
+  PersonalTransactionPayload,
   ProjectedExpense,
   ProjectedExpensePayload,
-  Stats,
-  Transaction,
-  TransactionPayload,
+  SavingsGoal,
+  SavingsGoalPayload,
+  SplitMode,
+  WalletSummary,
+  WalletType,
 } from "../types";
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
@@ -26,81 +37,210 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  // Auth
+  // Auth & Profile
   me: () => request<{ user: AuthUser | null }>("/api/auth/me"),
   login: (email: string, password: string) =>
     request<{ user: AuthUser }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
-  register: (email: string, password: string) =>
+  register: (email: string, password: string, name?: string) =>
     request<{ user: AuthUser }>("/api/auth/register", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, name }),
     }),
   logout: () =>
     request<{ success: boolean }>("/api/auth/logout", { method: "POST" }),
-
-  // Members
-  getMembers: () => request<Member[]>("/api/members"),
-  addMember: (name: string) =>
-    request<Member>("/api/members", {
-      method: "POST",
-      body: JSON.stringify({ name }),
+  updateProfile: (payload: {
+    name?: string;
+    allowance_amount?: number;
+    allowance_cycle?: AllowanceCycle;
+    next_allowance_date?: string | null;
+  }) =>
+    request<{ user: AuthUser }>("/api/auth/profile", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
     }),
-  updateMember: (id: number, name: string) =>
-    request<Member>(`/api/members/${id}`, {
-      method: "PUT",
-      body: JSON.stringify({ name }),
-    }),
-  deleteMember: (id: number) =>
-    request<{ success: boolean }>(`/api/members/${id}`, { method: "DELETE" }),
 
-  // Transactions
-  getTransactions: () => request<Transaction[]>("/api/transactions"),
-  addTransaction: (payload: TransactionPayload) =>
-    request<Transaction>("/api/transactions", {
+  // Personal Wallet
+  getWalletSummary: () => request<WalletSummary>("/api/wallet/summary"),
+  getWalletObligations: () =>
+    request<GroupObligation[]>("/api/wallet/obligations"),
+  getWalletTransactions: () =>
+    request<PersonalTransaction[]>("/api/wallet/transactions"),
+  addWalletTransaction: (payload: PersonalTransactionPayload) =>
+    request<PersonalTransaction>("/api/wallet/transactions", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  updateTransaction: (id: number, payload: TransactionPayload) =>
-    request<Transaction>(`/api/transactions/${id}`, {
-      method: "PUT",
+  updateWalletTransaction: (id: number, payload: PersonalTransactionPayload) =>
+    request<PersonalTransaction>(`/api/wallet/transactions/${id}`, {
+      method: "PATCH",
       body: JSON.stringify(payload),
     }),
-  deleteTransaction: (id: number) =>
-    request<{ success: boolean }>(`/api/transactions/${id}`, {
+  deleteWalletTransaction: (id: number) =>
+    request<{ success: boolean }>(`/api/wallet/transactions/${id}`, {
+      method: "DELETE",
+    }),
+  logQuickAllowance: (wallet: WalletType = "cash") =>
+    request<{ transaction: PersonalTransaction; nextAllowanceDate: string }>(
+      "/api/wallet/quick-allowance",
+      {
+        method: "POST",
+        body: JSON.stringify({ wallet }),
+      }
+    ),
+  contributeToGroup: (payload: ContributeToGroupPayload) =>
+    request<{
+      personalTransactionId: number;
+      groupTransactionId: number;
+      status: "verified" | "pending";
+      groupName: string;
+    }>("/api/wallet/contribute-to-group", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // Savings Goals
+  getSavingsGoals: () => request<SavingsGoal[]>("/api/wallet/savings-goals"),
+  addSavingsGoal: (payload: SavingsGoalPayload) =>
+    request<SavingsGoal>("/api/wallet/savings-goals", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateSavingsGoal: (id: number, payload: SavingsGoalPayload) =>
+    request<SavingsGoal>(`/api/wallet/savings-goals/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteSavingsGoal: (id: number) =>
+    request<{ success: boolean }>(`/api/wallet/savings-goals/${id}`, {
       method: "DELETE",
     }),
 
-  // Projected Expenses
-  getProjectedExpenses: () =>
-    request<ProjectedExpense[]>("/api/projected-expenses"),
-  addProjectedExpense: (payload: ProjectedExpensePayload) =>
-    request<ProjectedExpense>("/api/projected-expenses", {
+  // Groups
+  getGroups: () => request<GroupSummary[]>("/api/groups"),
+  createGroup: (payload: {
+    name: string;
+    funding_goal: number;
+    split_mode: SplitMode;
+    periodic_due_amount?: number;
+  }) =>
+    request<GroupSummary>("/api/groups", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  updateProjectedExpense: (id: number, payload: ProjectedExpensePayload) =>
-    request<ProjectedExpense>(`/api/projected-expenses/${id}`, {
+  joinGroup: (inviteCode: string) =>
+    request<{
+      id: number;
+      name: string;
+      role: "treasurer" | "member";
+      alreadyMember: boolean;
+    }>("/api/groups/join", {
+      method: "POST",
+      body: JSON.stringify({ inviteCode }),
+    }),
+  updateGroup: (
+    groupId: number,
+    payload: {
+      name?: string;
+      funding_goal?: number;
+      split_mode?: SplitMode;
+      periodic_due_amount?: number;
+    }
+  ) =>
+    request<GroupSummary>(`/api/groups/${groupId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  // Scoped Group Resources
+  getGroupOverview: (groupId: number) =>
+    request<{ group: GroupSummary; stats: GroupStats }>(
+      `/api/groups/${groupId}/overview`
+    ),
+  getGroupMembers: (groupId: number) =>
+    request<GroupMember[]>(`/api/groups/${groupId}/members`),
+  addGroupMember: (groupId: number, display_name: string) =>
+    request<GroupMember>(`/api/groups/${groupId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ display_name }),
+    }),
+  renameGroupMember: (groupId: number, memberId: number, display_name: string) =>
+    request<GroupMember>(`/api/groups/${groupId}/members/${memberId}`, {
       method: "PUT",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ display_name }),
     }),
-  markProjectedExpensePurchased: (id: number, recordAsExpense: boolean) =>
-    request<{ success: boolean }>(`/api/projected-expenses/${id}/purchase`, {
-      method: "POST",
-      body: JSON.stringify({ recordAsExpense }),
-    }),
-  deleteProjectedExpense: (id: number) =>
-    request<{ success: boolean }>(`/api/projected-expenses/${id}`, {
+  deleteGroupMember: (groupId: number, memberId: number) =>
+    request<{ success: boolean }>(`/api/groups/${groupId}/members/${memberId}`, {
       method: "DELETE",
     }),
 
-  // Stats & Settings
-  getStats: () => request<Stats>("/api/stats"),
-  updateMonthlyGoal: (monthlyGoal: number) =>
-    request<{ monthlyGoal: number }>("/api/settings/monthly-goal", {
+  getGroupTransactions: (groupId: number) =>
+    request<GroupTransaction[]>(`/api/groups/${groupId}/transactions`),
+  addGroupTransaction: (groupId: number, payload: GroupTransactionPayload) =>
+    request<GroupTransaction>(`/api/groups/${groupId}/transactions`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateGroupTransaction: (
+    groupId: number,
+    txId: number,
+    payload: GroupTransactionPayload
+  ) =>
+    request<GroupTransaction>(`/api/groups/${groupId}/transactions/${txId}`, {
       method: "PUT",
-      body: JSON.stringify({ monthlyGoal }),
+      body: JSON.stringify(payload),
+    }),
+  verifyGroupTransaction: (
+    groupId: number,
+    txId: number,
+    action: "verify" | "reject"
+  ) =>
+    request<{ success: boolean; status: string }>(
+      `/api/groups/${groupId}/transactions/${txId}/verify`,
+      {
+        method: "POST",
+        body: JSON.stringify({ action }),
+      }
+    ),
+  deleteGroupTransaction: (groupId: number, txId: number) =>
+    request<{ success: boolean }>(
+      `/api/groups/${groupId}/transactions/${txId}`,
+      { method: "DELETE" }
+    ),
+
+  getGroupBom: (groupId: number) =>
+    request<ProjectedExpense[]>(`/api/groups/${groupId}/bom`),
+  addGroupBomItem: (groupId: number, payload: ProjectedExpensePayload) =>
+    request<ProjectedExpense>(`/api/groups/${groupId}/bom`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateGroupBomItem: (
+    groupId: number,
+    itemId: number,
+    payload: ProjectedExpensePayload
+  ) =>
+    request<ProjectedExpense>(`/api/groups/${groupId}/bom/${itemId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  buyGroupBomItem: (
+    groupId: number,
+    itemId: number,
+    payload: {
+      actualPrice?: number;
+      category?: string;
+      recordAsExpense: boolean;
+    }
+  ) =>
+    request<{ success: boolean }>(`/api/groups/${groupId}/bom/${itemId}/buy`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteGroupBomItem: (groupId: number, itemId: number) =>
+    request<{ success: boolean }>(`/api/groups/${groupId}/bom/${itemId}`, {
+      method: "DELETE",
     }),
 };
