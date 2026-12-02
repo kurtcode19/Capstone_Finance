@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-import { Loader2, LogIn, User, Wallet } from "lucide-react";
-import { motion } from "motion/react";
+import { CheckCircle2, Loader2, Wallet } from "lucide-react";
 import { api } from "../lib/api";
 import type { AuthUser, ToastHandler } from "../types";
 
@@ -22,11 +21,11 @@ export function AuthScreen({
     try {
       if (isLogin) {
         const { user } = await api.login(email, password);
-        onToast("Welcome back!");
+        onToast("Signed in");
         onAuthSuccess(user);
       } else {
         const { user } = await api.register(email, password);
-        onToast("Account created! Welcome to Capstone Finance.");
+        onToast("Account created");
         onAuthSuccess(user);
       }
     } catch (err: any) {
@@ -37,91 +36,128 @@ export function AuthScreen({
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F5F5F3] p-6 data-grid">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.8, ease: "circOut" }}
-        className="glass-card w-full max-w-md overflow-hidden rounded-[2.5rem] p-10"
-      >
-        <div className="mb-10 text-center">
-          <motion.div
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
-            className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-[2rem] bg-stone-900 text-white shadow-2xl shadow-stone-200"
-          >
-            <Wallet className="h-10 w-10" />
-          </motion.div>
-          <h1 className="text-4xl font-bold tracking-[-0.04em] text-stone-900">
-            Capstone<span className="text-brand-500">Finance</span>
+    <div className="grid min-h-screen lg:grid-cols-2">
+      {/* Left Brand Panel */}
+      <div className="hidden flex-col justify-between bg-slate-950 p-12 text-white lg:flex">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
+            <Wallet className="h-5 w-5" />
+          </div>
+          <span className="text-lg font-semibold tracking-tight">
+            Capstone Finance
+          </span>
+        </div>
+
+        <div className="max-w-md space-y-6">
+          <h1 className="text-4xl font-semibold leading-[1.15] tracking-tight text-white">
+            Shared project finances, clear to every member.
           </h1>
-          <p className="mt-3 text-sm font-medium text-stone-400">
-            {isLogin
-              ? "Welcome back to your dashboard"
-              : "Start managing your group finances"}
+          <p className="text-base leading-relaxed text-slate-400">
+            Track weekly pool contributions, log hardware expenses, and plan
+            your bill of materials from one workspace.
+          </p>
+
+          <ul className="space-y-3 pt-2 text-sm text-slate-300">
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-500" />
+              Live group cash balance and funding goal progress
+            </li>
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-500" />
+              Per-member contribution tracking and equal-share status
+            </li>
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-500" />
+              Projected bill of materials with one-click expense logging
+            </li>
+          </ul>
+        </div>
+
+        <p className="text-xs text-slate-500">
+          Capstone Finance · Always-on team treasury
+        </p>
+      </div>
+
+      {/* Right Form Panel */}
+      <div className="flex flex-col items-center justify-center bg-canvas px-6 py-12">
+        <div className="w-full max-w-sm">
+          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white">
+              <Wallet className="h-4 w-4" />
+            </div>
+            <span className="text-base font-semibold tracking-tight text-slate-900">
+              Capstone Finance
+            </span>
+          </div>
+
+          <div className="mb-7">
+            <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+              {isLogin ? "Sign in to your account" : "Create your account"}
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-500">
+              {isLogin
+                ? "Enter your team credentials to open the treasury."
+                : "Set up an account to manage your group's funds."}
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleAuth}
+            className="surface-card space-y-4 rounded-2xl p-6"
+          >
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-600">
+                Email address
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="field-input"
+                placeholder="you@university.edu"
+                autoComplete="email"
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-slate-600">
+                Password
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="field-input"
+                placeholder="Minimum 6 characters"
+                minLength={6}
+                autoComplete={isLogin ? "current-password" : "new-password"}
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+            >
+              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>{isLogin ? "Sign in" : "Create account"}</span>
+            </button>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-slate-500">
+            {isLogin ? "New to the team? " : "Already have an account? "}
+            <button
+              type="button"
+              onClick={() => setIsLogin(!isLogin)}
+              className="font-semibold text-brand-600 hover:text-brand-700"
+            >
+              {isLogin ? "Create an account" : "Sign in"}
+            </button>
           </p>
         </div>
-
-        <form onSubmit={handleAuth} className="space-y-6">
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">
-              Email Address
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-2xl border border-stone-200/60 bg-white/50 px-5 py-4 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
-              placeholder="name@example.com"
-              autoComplete="email"
-              required
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold uppercase tracking-[0.1em] text-stone-400 ml-1">
-              Password
-            </label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-2xl border border-stone-200/60 bg-white/50 px-5 py-4 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/5"
-              placeholder="••••••••"
-              minLength={6}
-              autoComplete={isLogin ? "current-password" : "new-password"}
-              required
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-2xl bg-stone-900 py-4.5 font-bold text-white transition-all hover:bg-stone-800 active:scale-[0.98] disabled:opacity-50"
-          >
-            {loading ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
-            ) : isLogin ? (
-              <LogIn className="h-5 w-5" />
-            ) : (
-              <User className="h-5 w-5" />
-            )}
-            <span>{isLogin ? "Sign In" : "Create Account"}</span>
-            <div className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/10 to-transparent transition-transform duration-1000 group-hover:translate-x-full" />
-          </button>
-        </form>
-
-        <div className="mt-8 text-center">
-          <button
-            type="button"
-            onClick={() => setIsLogin(!isLogin)}
-            className="text-xs font-bold uppercase tracking-widest text-brand-600 transition-colors hover:text-brand-700"
-          >
-            {isLogin
-              ? "Need an account? Sign up"
-              : "Already registered? Sign in"}
-          </button>
-        </div>
-      </motion.div>
+      </div>
     </div>
   );
 }

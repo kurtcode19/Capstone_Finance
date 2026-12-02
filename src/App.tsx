@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  Plus,
   Users,
   Wallet,
 } from "lucide-react";
@@ -15,20 +16,40 @@ import { DashboardTab } from "./components/DashboardTab";
 import { LedgerTab } from "./components/LedgerTab";
 import { MembersTab } from "./components/MembersTab";
 import { BudgetTab } from "./components/BudgetTab";
-import { MobileNavButton, NavButton } from "./components/ui";
+import { TransactionModal } from "./components/TransactionModal";
 import type {
   AuthUser,
   Member,
-  NewTransactionPayload,
   ProjectedExpense,
+  ProjectedExpensePayload,
   Stats,
   Transaction,
+  TransactionPayload,
 } from "./types";
 
+type TabId = "dashboard" | "transactions" | "members" | "budget";
+
+const TAB_META: Record<TabId, { title: string; subtitle: string }> = {
+  dashboard: {
+    title: "Overview",
+    subtitle: "Live treasury position, contributions, and spending",
+  },
+  transactions: {
+    title: "Ledger",
+    subtitle: "Search, edit, and export every group transaction",
+  },
+  members: {
+    title: "Members",
+    subtitle: "Team roster and equal-share contribution standings",
+  },
+  budget: {
+    title: "Budgeting",
+    subtitle: "Planned components and bill of materials",
+  },
+};
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<
-    "dashboard" | "transactions" | "members" | "budget"
-  >("dashboard");
+  const [activeTab, setActiveTab] = useState<TabId>("dashboard");
   const [members, setMembers] = useState<Member[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -43,6 +64,9 @@ export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
+  const [txModalOpen, setTxModalOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+
   useEffect(() => {
     document.title = "Capstone Finance";
   }, []);
@@ -55,7 +79,7 @@ export default function App() {
     []
   );
 
-  // Restore active session from HTTP-only cookie
+  // Restore session
   useEffect(() => {
     api
       .me()
@@ -63,6 +87,30 @@ export default function App() {
       .catch(() => setUser(null))
       .finally(() => setAuthLoading(false));
   }, []);
+
+  // Keyboard shortcut: press "n" to open Record Transaction modal
+  useEffect(() => {
+    if (!user) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key.toLowerCase() === "n" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setEditingTx(null);
+        setTxModalOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [user]);
 
   const fetchData = useCallback(async () => {
     try {
@@ -99,13 +147,32 @@ export default function App() {
     }
   }, [user, fetchData]);
 
-  const addTransaction = async (payload: NewTransactionPayload) => {
+  const openNewTransaction = () => {
+    setEditingTx(null);
+    setTxModalOpen(true);
+  };
+
+  const openEditTransaction = (tx: Transaction) => {
+    setEditingTx(tx);
+    setTxModalOpen(true);
+  };
+
+  const handleSaveTransaction = async (
+    payload: TransactionPayload,
+    editId?: number
+  ) => {
     try {
-      await api.addTransaction(payload);
+      if (editId) {
+        await api.updateTransaction(editId, payload);
+        showToast("Transaction updated");
+      } else {
+        await api.addTransaction(payload);
+        showToast("Transaction recorded");
+      }
       await fetchData();
-      showToast("Transaction recorded successfully");
     } catch (err: any) {
-      showToast(err.message || "Failed to record transaction", "error");
+      showToast(err.message || "Failed to save transaction", "error");
+      throw err;
     }
   };
 
@@ -113,7 +180,7 @@ export default function App() {
     try {
       await api.deleteTransaction(id);
       await fetchData();
-      showToast("Transaction deleted successfully");
+      showToast("Transaction deleted");
     } catch (err: any) {
       showToast(err.message || "Failed to delete transaction", "error");
     }
@@ -123,9 +190,19 @@ export default function App() {
     try {
       await api.addMember(name);
       await fetchData();
-      showToast("Member added successfully");
+      showToast("Member added");
     } catch (err: any) {
       showToast(err.message || "Failed to add member", "error");
+    }
+  };
+
+  const renameMember = async (id: number, name: string) => {
+    try {
+      await api.updateMember(id, name);
+      await fetchData();
+      showToast("Member updated");
+    } catch (err: any) {
+      showToast(err.message || "Failed to update member", "error");
     }
   };
 
@@ -133,19 +210,49 @@ export default function App() {
     try {
       await api.deleteMember(id);
       await fetchData();
-      showToast("Member deleted successfully");
+      showToast("Member removed");
     } catch (err: any) {
-      showToast(err.message || "Failed to delete member", "error");
+      showToast(err.message || "Failed to remove member", "error");
     }
   };
 
-  const addProjectedExpense = async (data: Omit<ProjectedExpense, "id">) => {
+  const addProjectedExpense = async (data: ProjectedExpensePayload) => {
     try {
       await api.addProjectedExpense(data);
       await fetchData();
-      showToast("Component added successfully");
+      showToast("Component added");
     } catch (err: any) {
       showToast(err.message || "Failed to add component", "error");
+    }
+  };
+
+  const updateProjectedExpense = async (
+    id: number,
+    data: ProjectedExpensePayload
+  ) => {
+    try {
+      await api.updateProjectedExpense(id, data);
+      await fetchData();
+      showToast("Component updated");
+    } catch (err: any) {
+      showToast(err.message || "Failed to update component", "error");
+    }
+  };
+
+  const markProjectedExpensePurchased = async (
+    id: number,
+    recordAsExpense: boolean
+  ) => {
+    try {
+      await api.markProjectedExpensePurchased(id, recordAsExpense);
+      await fetchData();
+      showToast(
+        recordAsExpense
+          ? "Marked purchased and logged as expense"
+          : "Marked as purchased"
+      );
+    } catch (err: any) {
+      showToast(err.message || "Failed to update component", "error");
     }
   };
 
@@ -153,9 +260,9 @@ export default function App() {
     try {
       await api.deleteProjectedExpense(id);
       await fetchData();
-      showToast("Component deleted successfully");
+      showToast("Component removed");
     } catch (err: any) {
-      showToast(err.message || "Failed to delete component", "error");
+      showToast(err.message || "Failed to remove component", "error");
     }
   };
 
@@ -173,158 +280,195 @@ export default function App() {
     try {
       await api.logout();
       setUser(null);
-      showToast("Logged out successfully");
+      showToast("Signed out");
     } catch (err: any) {
-      showToast(err.message || "Failed to log out", "error");
+      showToast(err.message || "Failed to sign out", "error");
     }
   };
 
   if (authLoading || (user && loading)) {
     return (
-      <div className="flex h-screen items-center justify-center bg-stone-50">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+      <div className="flex h-screen items-center justify-center bg-canvas">
+        <Loader2 className="h-7 w-7 animate-spin text-brand-600" />
       </div>
     );
   }
+
+  const toastEl = (
+    <AnimatePresence>
+      {toast && (
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 16 }}
+          transition={{ duration: 0.16 }}
+          className={`fixed bottom-20 right-5 z-[100] rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-lg lg:bottom-6 ${
+            toast.type === "success" ? "bg-slate-900" : "bg-red-600"
+          }`}
+        >
+          {toast.message}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
   if (!user) {
     return (
       <>
         <AuthScreen onAuthSuccess={setUser} onToast={showToast} />
-        <AnimatePresence>
-          {toast && (
-            <motion.div
-              initial={{ opacity: 0, y: 50 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 50 }}
-              className={`fixed bottom-8 right-4 z-[100] rounded-xl px-6 py-3 font-medium text-white shadow-lg ${
-                toast.type === "success" ? "bg-emerald-600" : "bg-rose-600"
-              }`}
-            >
-              {toast.message}
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {toastEl}
       </>
     );
   }
 
+  const navItems: {
+    id: TabId;
+    label: string;
+    icon: React.ReactNode;
+    count?: number;
+  }[] = [
+    {
+      id: "dashboard",
+      label: "Overview",
+      icon: <LayoutDashboard className="h-4 w-4" />,
+    },
+    {
+      id: "transactions",
+      label: "Ledger",
+      icon: <History className="h-4 w-4" />,
+      count: transactions.length,
+    },
+    {
+      id: "members",
+      label: "Members",
+      icon: <Users className="h-4 w-4" />,
+      count: members.length,
+    },
+    {
+      id: "budget",
+      label: "Budgeting",
+      icon: <Calculator className="h-4 w-4" />,
+      count: projectedExpenses.filter((e) => !e.purchased).length,
+    },
+  ];
+
+  const currentMeta = TAB_META[activeTab];
+
   return (
-    <div className="min-h-screen bg-[#F5F5F3] text-stone-900 font-sans data-grid">
-      {/* Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-white/70 backdrop-blur-xl border-b border-stone-200/60">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-8">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-stone-900 text-white shadow-lg shadow-stone-200">
-                <Wallet className="h-5 w-5" />
-              </div>
-              <span className="text-lg font-bold tracking-[-0.03em] text-stone-900">
-                Capstone<span className="text-brand-500">Finance</span>
-              </span>
-            </div>
-
-            <div className="hidden h-6 w-px bg-stone-200 md:block"></div>
-
-            <div className="hidden items-center gap-1 md:flex">
-              <NavButton
-                active={activeTab === "dashboard"}
-                onClick={() => setActiveTab("dashboard")}
-                icon={<LayoutDashboard className="h-4 w-4" />}
-                label="Overview"
-              />
-              <NavButton
-                active={activeTab === "members"}
-                onClick={() => setActiveTab("members")}
-                icon={<Users className="h-4 w-4" />}
-                label="Members"
-              />
-              <NavButton
-                active={activeTab === "transactions"}
-                onClick={() => setActiveTab("transactions")}
-                icon={<History className="h-4 w-4" />}
-                label="Ledger"
-              />
-              <NavButton
-                active={activeTab === "budget"}
-                onClick={() => setActiveTab("budget")}
-                icon={<Calculator className="h-4 w-4" />}
-                label="Budgeting"
-              />
-            </div>
+    <div className="min-h-screen bg-canvas text-ink">
+      {/* Desktop Sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-white lg:flex">
+        <div className="flex h-16 items-center gap-2.5 border-b border-line px-5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950 text-white">
+            <Wallet className="h-4 w-4" />
           </div>
+          <span className="text-sm font-semibold tracking-tight text-slate-900">
+            Capstone Finance
+          </span>
+        </div>
 
-          <div className="flex items-center gap-4">
-            <div className="hidden items-center gap-2.5 rounded-full bg-stone-100/80 px-4 py-1.5 md:flex">
-              <div className="h-2 w-2 rounded-full bg-brand-500 animate-pulse"></div>
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+        <nav className="flex-1 space-y-1 p-3">
+          {navItems.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                  active
+                    ? "bg-slate-100 text-slate-950"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className={active ? "text-brand-600" : "text-slate-400"}>
+                    {item.icon}
+                  </span>
+                  {item.label}
+                </span>
+                {item.count !== undefined && item.count > 0 && (
+                  <span className="num rounded-md bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-500 ring-1 ring-slate-200/80">
+                    {item.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="border-t border-line p-3">
+          <div className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-slate-900">
                 {user.email.split("@")[0]}
-              </span>
+              </p>
+              <p className="truncate text-[11px] text-slate-500">{user.email}</p>
             </div>
             <button
               type="button"
               onClick={handleLogout}
+              title="Sign out"
               aria-label="Sign out"
-              className="group flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white transition-all hover:border-rose-200 hover:bg-rose-50"
+              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
             >
-              <LogOut className="h-4 w-4 text-stone-400 transition-colors group-hover:text-rose-500" />
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
-      </nav>
+      </aside>
 
-      {/* Mobile Nav */}
-      <nav className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 md:hidden">
-        <div className="flex items-center gap-2 rounded-full border border-white/20 bg-stone-900/90 p-2 backdrop-blur-xl shadow-2xl">
-          <MobileNavButton
-            active={activeTab === "dashboard"}
-            onClick={() => setActiveTab("dashboard")}
-            icon={<LayoutDashboard className="h-5 w-5" />}
-            label="Overview"
-          />
-          <MobileNavButton
-            active={activeTab === "members"}
-            onClick={() => setActiveTab("members")}
-            icon={<Users className="h-5 w-5" />}
-            label="Members"
-          />
-          <MobileNavButton
-            active={activeTab === "transactions"}
-            onClick={() => setActiveTab("transactions")}
-            icon={<History className="h-5 w-5" />}
-            label="Ledger"
-          />
-          <MobileNavButton
-            active={activeTab === "budget"}
-            onClick={() => setActiveTab("budget")}
-            icon={<Calculator className="h-5 w-5" />}
-            label="Budgeting"
-          />
-        </div>
-      </nav>
+      {/* Main Content Shell */}
+      <div className="lg:pl-60">
+        {/* Top Action Bar */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-line bg-white/90 px-4 backdrop-blur-md sm:px-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-950 text-white lg:hidden">
+              <Wallet className="h-4 w-4" />
+            </div>
+            <div>
+              <h1 className="text-base font-semibold tracking-tight text-slate-900">
+                {currentMeta.title}
+              </h1>
+              <p className="hidden text-xs text-slate-500 sm:block">
+                {currentMeta.subtitle}
+              </p>
+            </div>
+          </div>
 
-      <main className="mx-auto max-w-7xl px-6 pt-28 pb-32">
-        <AnimatePresence>
-          {toast && (
-            <motion.div
-              initial={{ opacity: 0, y: 50 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 50 }}
-              className={`fixed bottom-20 right-4 z-[100] rounded-xl px-6 py-3 font-medium text-white shadow-lg md:bottom-8 ${
-                toast.type === "success" ? "bg-emerald-600" : "bg-rose-600"
-              }`}
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={openNewTransaction}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-950 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-slate-800 sm:px-4 sm:text-sm"
             >
-              {toast.message}
-            </motion.div>
-          )}
-        </AnimatePresence>
+              <Plus className="h-4 w-4" />
+              <span>Record transaction</span>
+              <kbd className="ml-1 hidden rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-200 md:inline">
+                N
+              </kbd>
+            </button>
 
-        <AnimatePresence mode="wait">
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sign out"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-red-50 hover:text-red-600 lg:hidden"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-8 lg:pb-10">
           {activeTab === "dashboard" && (
             <DashboardTab
               stats={stats}
               members={members}
-              onAddTransaction={addTransaction}
+              transactions={transactions}
+              onOpenNewTransaction={openNewTransaction}
+              onEditTransaction={openEditTransaction}
+              onNavigateLedger={() => setActiveTab("transactions")}
               onUpdateGoal={updateMonthlyGoal}
             />
           )}
@@ -332,6 +476,7 @@ export default function App() {
           {activeTab === "transactions" && (
             <LedgerTab
               transactions={transactions}
+              onEdit={openEditTransaction}
               onDelete={deleteTransaction}
             />
           )}
@@ -339,12 +484,16 @@ export default function App() {
           {activeTab === "members" && (
             <MembersTab
               members={members}
+              monthlyGoal={stats?.monthlyGoal || 50000}
+              totalContributions={stats?.totalContributions || 0}
               onAdd={addMember}
+              onRename={renameMember}
               onDelete={deleteMember}
               stats={stats?.memberStats || []}
               transactions={transactions.filter(
                 (t) => t.type === "contribution"
               )}
+              onEditTransaction={openEditTransaction}
               onDeleteTransaction={deleteTransaction}
             />
           )}
@@ -354,11 +503,45 @@ export default function App() {
               expenses={projectedExpenses}
               currentBalance={stats?.balance || 0}
               onAdd={addProjectedExpense}
+              onUpdate={updateProjectedExpense}
+              onMarkPurchased={markProjectedExpensePurchased}
               onDelete={deleteProjectedExpense}
             />
           )}
-        </AnimatePresence>
-      </main>
+        </main>
+      </div>
+
+      {/* Mobile Bottom Nav */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur-md lg:hidden">
+        <div className="grid grid-cols-4">
+          {navItems.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${
+                  active ? "text-brand-700" : "text-slate-500"
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      <TransactionModal
+        open={txModalOpen}
+        onClose={() => setTxModalOpen(false)}
+        members={members}
+        editing={editingTx}
+        onSave={handleSaveTransaction}
+      />
+
+      {toastEl}
     </div>
   );
 }

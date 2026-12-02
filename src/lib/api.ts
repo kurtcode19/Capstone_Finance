@@ -1,10 +1,11 @@
 import type {
   AuthUser,
   Member,
-  NewTransactionPayload,
   ProjectedExpense,
+  ProjectedExpensePayload,
   Stats,
   Transaction,
+  TransactionPayload,
 } from "../types";
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
@@ -40,20 +41,31 @@ export const api = {
   logout: () =>
     request<{ success: boolean }>("/api/auth/logout", { method: "POST" }),
 
-  // Data
+  // Members
   getMembers: () => request<Member[]>("/api/members"),
   addMember: (name: string) =>
     request<Member>("/api/members", {
       method: "POST",
       body: JSON.stringify({ name }),
     }),
+  updateMember: (id: number, name: string) =>
+    request<Member>(`/api/members/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({ name }),
+    }),
   deleteMember: (id: number) =>
     request<{ success: boolean }>(`/api/members/${id}`, { method: "DELETE" }),
 
+  // Transactions
   getTransactions: () => request<Transaction[]>("/api/transactions"),
-  addTransaction: (payload: NewTransactionPayload) =>
+  addTransaction: (payload: TransactionPayload) =>
     request<Transaction>("/api/transactions", {
       method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateTransaction: (id: number, payload: TransactionPayload) =>
+    request<Transaction>(`/api/transactions/${id}`, {
+      method: "PUT",
       body: JSON.stringify(payload),
     }),
   deleteTransaction: (id: number) =>
@@ -61,18 +73,30 @@ export const api = {
       method: "DELETE",
     }),
 
+  // Projected Expenses
   getProjectedExpenses: () =>
     request<ProjectedExpense[]>("/api/projected-expenses"),
-  addProjectedExpense: (payload: Omit<ProjectedExpense, "id">) =>
+  addProjectedExpense: (payload: ProjectedExpensePayload) =>
     request<ProjectedExpense>("/api/projected-expenses", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  updateProjectedExpense: (id: number, payload: ProjectedExpensePayload) =>
+    request<ProjectedExpense>(`/api/projected-expenses/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  markProjectedExpensePurchased: (id: number, recordAsExpense: boolean) =>
+    request<{ success: boolean }>(`/api/projected-expenses/${id}/purchase`, {
+      method: "POST",
+      body: JSON.stringify({ recordAsExpense }),
     }),
   deleteProjectedExpense: (id: number) =>
     request<{ success: boolean }>(`/api/projected-expenses/${id}`, {
       method: "DELETE",
     }),
 
+  // Stats & Settings
   getStats: () => request<Stats>("/api/stats"),
   updateMonthlyGoal: (monthlyGoal: number) =>
     request<{ monthlyGoal: number }>("/api/settings/monthly-goal", {

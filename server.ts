@@ -197,6 +197,34 @@ async function startServer() {
     }
   });
 
+  app.put("/api/members/:id", requireAuth, async (req, res) => {
+    const id = parsePositiveId(req.params.id);
+    if (!id) return res.status(400).json({ error: "Invalid member ID." });
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    if (!name || name.length > 100) {
+      return res.status(400).json({ error: "Member name must be between 1 and 100 characters." });
+    }
+
+    try {
+      const db = getDb();
+      const result = await db.execute({
+        sql: "UPDATE members SET name = ? WHERE id = ? RETURNING id, name",
+        args: [name, id],
+      });
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Member not found." });
+      }
+      const row = result.rows[0];
+      res.json({ id: Number(row.id), name: String(row.name) });
+    } catch (err: any) {
+      if (String(err?.message || "").toLowerCase().includes("unique")) {
+        return res.status(409).json({ error: "A member with that name already exists." });
+      }
+      console.error("Update member error:", err);
+      res.status(500).json({ error: "Failed to update member." });
+    }
+  });
+
   app.delete("/api/members/:id", requireAuth, async (req, res) => {
     const id = parsePositiveId(req.params.id);
     if (!id) return res.status(400).json({ error: "Invalid member ID." });
@@ -316,6 +344,79 @@ async function startServer() {
     }
   });
 
+  app.put("/api/transactions/:id", requireAuth, async (req, res) => {
+    const id = parsePositiveId(req.params.id);
+    if (!id) return res.status(400).json({ error: "Invalid transaction ID." });
+
+    const type = req.body?.type;
+    const amount = Number(req.body?.amount);
+    const rawMemberId = req.body?.member_id;
+    const memberId =
+      rawMemberId === null || rawMemberId === undefined || rawMemberId === ""
+        ? null
+        : Number(rawMemberId);
+    const category =
+      typeof req.body?.category === "string" && req.body.category.trim()
+        ? req.body.category.trim().slice(0, 100)
+        : type === "contribution"
+          ? "Weekly Contribution"
+          : "General Expense";
+    const date = typeof req.body?.date === "string" ? req.body.date.trim() : "";
+    const description =
+      typeof req.body?.description === "string" ? req.body.description.trim().slice(0, 300) : "";
+
+    if (type !== "contribution" && type !== "expense") {
+      return res.status(400).json({ error: "Transaction type must be 'contribution' or 'expense'." });
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: "Amount must be a positive number." });
+    }
+    if (!DATE_REGEX.test(date) || !isValid(parseISO(date))) {
+      return res.status(400).json({ error: "Date must be in YYYY-MM-DD format." });
+    }
+    if (memberId !== null && (!Number.isInteger(memberId) || memberId <= 0)) {
+      return res.status(400).json({ error: "Invalid member ID." });
+    }
+
+    try {
+      const db = getDb();
+      const result = await db.execute({
+        sql: `
+          UPDATE transactions
+          SET member_id = ?, type = ?, amount = ?, category = ?, date = ?, description = ?
+          WHERE id = ?
+          RETURNING id, member_id, type, amount, category, date, description, created_by_email
+        `,
+        args: [
+          type === "contribution" ? memberId : null,
+          type,
+          amount,
+          category,
+          date,
+          description,
+          id,
+        ],
+      });
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Transaction not found." });
+      }
+      const r = result.rows[0];
+      res.json({
+        id: Number(r.id),
+        member_id: r.member_id === null ? null : Number(r.member_id),
+        type: String(r.type),
+        amount: Number(r.amount),
+        category: String(r.category),
+        date: String(r.date),
+        description: String(r.description || ""),
+        created_by_email: r.created_by_email === null ? null : String(r.created_by_email),
+      });
+    } catch (err: any) {
+      console.error("Update transaction error:", err);
+      res.status(500).json({ error: "Failed to update transaction." });
+    }
+  });
+
   app.delete("/api/transactions/:id", requireAuth, async (req, res) => {
     const id = parsePositiveId(req.params.id);
     if (!id) return res.status(400).json({ error: "Invalid transaction ID." });
@@ -337,13 +438,15 @@ async function startServer() {
     try {
       const db = getDb();
       const result = await db.execute(
-        "SELECT id, name, link, price FROM projected_expenses ORDER BY id ASC"
+        "SELECT id, name, link, price, quantity, purchased FROM projected_expenses ORDER BY purchased ASC, id ASC"
       );
       const items = result.rows.map((r) => ({
         id: Number(r.id),
         name: String(r.name),
         link: String(r.link || ""),
         price: Number(r.price),
+        quantity: Number(r.quantity || 1),
+        purchased: Boolean(Number(r.purchased || 0)),
       }));
       res.json(items);
     } catch (err: any) {
@@ -356,12 +459,16 @@ async function startServer() {
     const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
     const link = typeof req.body?.link === "string" ? req.body.link.trim() : "";
     const price = Number(req.body?.price);
+    const quantity = req.body?.quantity === undefined ? 1 : Number(req.body.quantity);
 
     if (!name || name.length > 150) {
       return res.status(400).json({ error: "Component name must be between 1 and 150 characters." });
     }
     if (!Number.isFinite(price) || price < 0) {
       return res.status(400).json({ error: "Price must be a valid non-negative number." });
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) {
+      return res.status(400).json({ error: "Quantity must be a positive whole number." });
     }
     if (!isSafeHttpUrl(link)) {
       return res.status(400).json({ error: "Reference link must start with http:// or https://." });
@@ -370,8 +477,8 @@ async function startServer() {
     try {
       const db = getDb();
       const result = await db.execute({
-        sql: "INSERT INTO projected_expenses (name, link, price) VALUES (?, ?, ?) RETURNING id, name, link, price",
-        args: [name, link, price],
+        sql: "INSERT INTO projected_expenses (name, link, price, quantity, purchased) VALUES (?, ?, ?, ?, 0) RETURNING id, name, link, price, quantity, purchased",
+        args: [name, link, price, quantity],
       });
       const r = result.rows[0];
       res.status(201).json({
@@ -379,10 +486,106 @@ async function startServer() {
         name: String(r.name),
         link: String(r.link || ""),
         price: Number(r.price),
+        quantity: Number(r.quantity || 1),
+        purchased: Boolean(Number(r.purchased || 0)),
       });
     } catch (err: any) {
       console.error("Add projected expense error:", err);
       res.status(500).json({ error: "Failed to add projected expense." });
+    }
+  });
+
+  app.put("/api/projected-expenses/:id", requireAuth, async (req, res) => {
+    const id = parsePositiveId(req.params.id);
+    if (!id) return res.status(400).json({ error: "Invalid component ID." });
+
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const link = typeof req.body?.link === "string" ? req.body.link.trim() : "";
+    const price = Number(req.body?.price);
+    const quantity = req.body?.quantity === undefined ? 1 : Number(req.body.quantity);
+    const purchased = req.body?.purchased ? 1 : 0;
+
+    if (!name || name.length > 150) {
+      return res.status(400).json({ error: "Component name must be between 1 and 150 characters." });
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      return res.status(400).json({ error: "Price must be a valid non-negative number." });
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 9999) {
+      return res.status(400).json({ error: "Quantity must be a positive whole number." });
+    }
+    if (!isSafeHttpUrl(link)) {
+      return res.status(400).json({ error: "Reference link must start with http:// or https://." });
+    }
+
+    try {
+      const db = getDb();
+      const result = await db.execute({
+        sql: `
+          UPDATE projected_expenses
+          SET name = ?, link = ?, price = ?, quantity = ?, purchased = ?
+          WHERE id = ?
+          RETURNING id, name, link, price, quantity, purchased
+        `,
+        args: [name, link, price, quantity, purchased, id],
+      });
+      if (result.rows.length === 0) {
+        return res.status(404).json({ error: "Component not found." });
+      }
+      const r = result.rows[0];
+      res.json({
+        id: Number(r.id),
+        name: String(r.name),
+        link: String(r.link || ""),
+        price: Number(r.price),
+        quantity: Number(r.quantity || 1),
+        purchased: Boolean(Number(r.purchased || 0)),
+      });
+    } catch (err: any) {
+      console.error("Update projected expense error:", err);
+      res.status(500).json({ error: "Failed to update component." });
+    }
+  });
+
+  app.post("/api/projected-expenses/:id/purchase", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const id = parsePositiveId(req.params.id);
+    if (!id) return res.status(400).json({ error: "Invalid component ID." });
+    const recordAsExpense = req.body?.recordAsExpense !== false;
+
+    try {
+      const db = getDb();
+      const existing = await db.execute({
+        sql: "SELECT id, name, link, price, quantity, purchased FROM projected_expenses WHERE id = ?",
+        args: [id],
+      });
+      if (existing.rows.length === 0) {
+        return res.status(404).json({ error: "Component not found." });
+      }
+      const item = existing.rows[0];
+      const qty = Number(item.quantity || 1);
+      const totalCost = Number(item.price) * qty;
+
+      await db.execute({
+        sql: "UPDATE projected_expenses SET purchased = 1 WHERE id = ?",
+        args: [id],
+      });
+
+      if (recordAsExpense && totalCost > 0) {
+        const today = format(new Date(), "yyyy-MM-dd");
+        const desc = qty > 1 ? `${String(item.name)} (x${qty})` : String(item.name);
+        await db.execute({
+          sql: `
+            INSERT INTO transactions (member_id, type, amount, category, date, description, created_by_email)
+            VALUES (NULL, 'expense', ?, 'Hardware & Components', ?, ?, ?)
+          `,
+          args: [totalCost, today, desc, req.user?.email || null],
+        });
+      }
+
+      res.json({ success: true });
+    } catch (err: any) {
+      console.error("Purchase projected expense error:", err);
+      res.status(500).json({ error: "Failed to mark component as purchased." });
     }
   });
 
@@ -427,7 +630,7 @@ async function startServer() {
       const db = getDb();
       const [txRes, membersRes, goalRes] = await Promise.all([
         db.execute(`
-          SELECT t.type, t.amount, t.member_id, t.date, m.name AS member_name
+          SELECT t.type, t.amount, t.member_id, t.category, t.date, m.name AS member_name
           FROM transactions t
           LEFT JOIN members m ON m.id = t.member_id
         `),
@@ -438,6 +641,7 @@ async function startServer() {
       let totalContributions = 0;
       let totalExpenses = 0;
       const memberStatsMap: Record<string, number> = {};
+      const expenseCategoryMap: Record<string, number> = {};
 
       // Use ISO keys so multi-year dates never collide and sorting is O(n log n)
       const dailyTrendMap = new Map<string, { label: string; amount: number }>();
@@ -497,6 +701,8 @@ async function startServer() {
           }
         } else {
           totalExpenses += amount;
+          const cat = t.category ? String(t.category) : "General Expense";
+          expenseCategoryMap[cat] = (expenseCategoryMap[cat] || 0) + amount;
         }
       }
 
@@ -504,6 +710,10 @@ async function startServer() {
         name,
         total_contribution,
       }));
+
+      const categoryBreakdown = Object.entries(expenseCategoryMap)
+        .map(([category, amount]) => ({ category, amount }))
+        .sort((a, b) => b.amount - a.amount);
 
       const dailyTrend = [...dailyTrendMap.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
@@ -529,6 +739,7 @@ async function startServer() {
         totalExpenses,
         balance: totalContributions - totalExpenses,
         memberStats,
+        categoryBreakdown,
         dailyTrend,
         weeklyTrend,
         monthlyTrend,

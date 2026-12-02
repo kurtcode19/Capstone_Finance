@@ -1,24 +1,37 @@
 import React, { useMemo, useState } from "react";
-import { Download, History, Search, Trash2 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { Download, Pencil, Receipt, Search, Trash2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
-import { SegmentedControl } from "./ui";
+import { ConfirmDialog, SegmentedControl, formatPeso } from "./ui";
 import type { Transaction } from "../types";
 
 export function LedgerTab({
   transactions,
+  onEdit,
   onDelete,
 }: {
   transactions: Transaction[];
+  onEdit: (tx: Transaction) => void;
   onDelete: (id: number) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState<"all" | "contribution" | "expense">("all");
+  const [typeFilter, setTypeFilter] = useState<
+    "all" | "contribution" | "expense"
+  >("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [pendingDelete, setPendingDelete] = useState<Transaction | null>(null);
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    transactions.forEach((t) => set.add(t.category));
+    return Array.from(set).sort();
+  }, [transactions]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return transactions.filter((t) => {
       if (typeFilter !== "all" && t.type !== typeFilter) return false;
+      if (categoryFilter !== "all" && t.category !== categoryFilter)
+        return false;
       if (!q) return true;
       return (
         (t.description || "").toLowerCase().includes(q) ||
@@ -28,14 +41,30 @@ export function LedgerTab({
         t.date.includes(q)
       );
     });
-  }, [transactions, search, typeFilter]);
+  }, [transactions, search, typeFilter, categoryFilter]);
+
+  const summary = useMemo(() => {
+    let inflow = 0;
+    let outflow = 0;
+    for (const t of filtered) {
+      if (t.type === "contribution") inflow += t.amount;
+      else outflow += t.amount;
+    }
+    return { inflow, outflow, net: inflow - outflow };
+  }, [filtered]);
 
   const exportCsv = () => {
-    const escapeCell = (val: string | number | null) => {
-      const str = String(val ?? "");
-      return `"${str.replace(/"/g, '""')}"`;
-    };
-    const headers = ["Date", "Type", "Member", "Category", "Description", "Amount", "Added By"];
+    const escapeCell = (val: string | number | null) =>
+      `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const headers = [
+      "Date",
+      "Type",
+      "Member",
+      "Category",
+      "Description",
+      "Amount",
+      "Recorded By",
+    ];
     const rows = filtered.map((t) => [
       t.date,
       t.type,
@@ -45,7 +74,9 @@ export function LedgerTab({
       t.type === "contribution" ? t.amount : -t.amount,
       t.created_by_email || "",
     ]);
-    const csv = [headers, ...rows].map((row) => row.map(escapeCell).join(",")).join("\n");
+    const csv = [headers, ...rows]
+      .map((row) => row.map(escapeCell).join(","))
+      .join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -56,175 +87,210 @@ export function LedgerTab({
   };
 
   return (
-    <motion.div
-      key="transactions"
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      className="space-y-8"
-    >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <h2 className="text-3xl font-bold tracking-tight text-stone-900">
-            Transaction History
-          </h2>
-          <p className="text-stone-500">
-            A detailed log of all contributions and expenses.
+    <div className="space-y-6">
+      {/* Filtered Summary Strip */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="surface-card rounded-2xl p-5">
+          <p className="text-xs font-medium text-slate-500">Filtered inflow</p>
+          <p className="num mt-1 font-mono text-xl font-semibold text-emerald-700">
+            +{formatPeso(summary.inflow)}
           </p>
         </div>
-
-        {transactions.length > 0 && (
-          <button
-            type="button"
-            onClick={exportCsv}
-            className="inline-flex items-center gap-2 self-start rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-stone-700 transition-all hover:border-stone-300 hover:bg-stone-50 sm:self-auto"
+        <div className="surface-card rounded-2xl p-5">
+          <p className="text-xs font-medium text-slate-500">Filtered outflow</p>
+          <p className="num mt-1 font-mono text-xl font-semibold text-slate-900">
+            -{formatPeso(summary.outflow)}
+          </p>
+        </div>
+        <div className="surface-card rounded-2xl p-5">
+          <p className="text-xs font-medium text-slate-500">
+            Net ({filtered.length}{" "}
+            {filtered.length === 1 ? "entry" : "entries"})
+          </p>
+          <p
+            className={`num mt-1 font-mono text-xl font-semibold ${
+              summary.net >= 0 ? "text-slate-900" : "text-red-600"
+            }`}
           >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </button>
-        )}
+            {summary.net >= 0 ? "+" : "-"}
+            {formatPeso(Math.abs(summary.net))}
+          </p>
+        </div>
       </div>
 
-      <div className="glass-card rounded-[2rem] p-8 space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search description, member, date..."
-              className="w-full rounded-xl border border-stone-200/60 bg-stone-50/50 pl-10 pr-4 py-2.5 text-sm transition-all focus:border-brand-500 focus:bg-white focus:outline-none"
-            />
+      {/* Main Table Card */}
+      <div className="surface-card rounded-2xl p-6">
+        <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-3">
+            <div className="relative min-w-[220px] flex-1 max-w-sm">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search description, member, date..."
+                className="field-input pl-10"
+              />
+            </div>
+
+            {categories.length > 1 && (
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="field-input w-auto min-w-[160px]"
+              >
+                <option value="all">All categories</option>
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
-          <SegmentedControl
-            options={[
-              { value: "all", label: "All" },
-              { value: "contribution", label: "Contributions" },
-              { value: "expense", label: "Expenses" },
-            ]}
-            value={typeFilter}
-            onChange={setTypeFilter}
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <SegmentedControl
+              options={[
+                { value: "all", label: "All" },
+                { value: "contribution", label: "Contributions" },
+                { value: "expense", label: "Expenses" },
+              ]}
+              value={typeFilter}
+              onChange={setTypeFilter}
+            />
+
+            {filtered.length > 0 && (
+              <button
+                type="button"
+                onClick={exportCsv}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export CSV
+              </button>
+            )}
+          </div>
         </div>
 
         {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-[2rem] border border-dashed border-stone-200 py-20 text-stone-400">
-            <History className="mb-4 h-12 w-12 opacity-20" />
-            <p className="text-sm font-medium">
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-16 text-center text-slate-500">
+            <Receipt className="mb-3 h-8 w-8 text-slate-300" />
+            <p className="text-sm font-medium text-slate-700">
               {transactions.length === 0
                 ? "No transactions recorded yet"
-                : "No transactions match your filter"}
+                : "No transactions match your filters"}
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
-                <tr className="border-b border-stone-100">
-                  <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">
-                    Date
-                  </th>
-                  <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">
-                    Description
-                  </th>
-                  <th className="pb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">
-                    Member
-                  </th>
-                  <th className="pb-4 text-right text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">
-                    Amount
-                  </th>
-                  <th className="pb-4 text-right text-[10px] font-bold uppercase tracking-[0.15em] text-stone-400">
-                    Action
-                  </th>
+                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <th className="pb-3 pr-4">Date</th>
+                  <th className="pb-3 pr-4">Description</th>
+                  <th className="pb-3 pr-4">Category</th>
+                  <th className="pb-3 pr-4">Member</th>
+                  <th className="pb-3 text-right">Amount</th>
+                  <th className="pb-3 pl-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-50">
-                <AnimatePresence mode="popLayout">
-                  {filtered.map((t) => {
-                    const parsedDate = parseISO(t.date);
-                    return (
-                      <motion.tr
-                        key={t.id}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0, x: -20 }}
-                        className="group transition-colors hover:bg-stone-50/50"
-                      >
-                        <td className="py-5">
-                          <div className="flex flex-col">
-                            <span className="text-sm font-medium text-stone-900">
-                              {format(parsedDate, "MMM dd, yyyy")}
-                            </span>
-                            <span className="text-[10px] font-medium text-stone-400 uppercase tracking-wider">
-                              {format(parsedDate, "EEEE")}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-5">
-                          <div className="flex flex-col">
-                            <span className="text-sm font-semibold text-stone-800">
-                              {t.description || t.category}
-                            </span>
-                            <span className="text-[10px] text-stone-400">
-                              Added by{" "}
-                              {t.created_by_email?.split("@")[0] || "System"}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-5">
-                          {t.type === "contribution" ? (
-                            <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-700">
-                              {t.member_name || "N/A"}
-                            </span>
-                          ) : (
-                            <span className="text-xs font-medium text-stone-400 italic">
-                              Expense
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-5 text-right">
-                          <span
-                            className={`text-sm font-bold tabular-nums ${
-                              t.type === "contribution"
-                                ? "text-emerald-600"
-                                : "text-rose-600"
-                            }`}
-                          >
-                            {t.type === "contribution" ? "+" : "-"}₱
-                            {t.amount.toLocaleString(undefined, {
-                              minimumFractionDigits: 2,
-                            })}
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {filtered.map((t) => {
+                  const parsedDate = parseISO(t.date);
+                  return (
+                    <tr
+                      key={t.id}
+                      className="group transition-colors hover:bg-slate-50/70"
+                    >
+                      <td className="whitespace-nowrap py-3.5 pr-4">
+                        <div className="font-medium text-slate-900">
+                          {format(parsedDate, "MMM d, yyyy")}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          {format(parsedDate, "EEEE")}
+                        </div>
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        <div className="font-medium text-slate-900">
+                          {t.description || t.category}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          Logged by {t.created_by_email?.split("@")[0] || "Team"}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap py-3.5 pr-4">
+                        <span className="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                          {t.category}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap py-3.5 pr-4">
+                        {t.type === "contribution" ? (
+                          <span className="inline-flex items-center rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+                            {t.member_name || "Unassigned"}
                           </span>
-                        </td>
-                        <td className="py-5 text-right">
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap py-3.5 text-right">
+                        <span
+                          className={`num font-semibold ${
+                            t.type === "contribution"
+                              ? "text-emerald-700"
+                              : "text-slate-900"
+                          }`}
+                        >
+                          {t.type === "contribution" ? "+" : "-"}
+                          {formatPeso(t.amount)}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap py-3.5 pl-4 text-right">
+                        <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  "Delete this transaction? This cannot be undone."
-                                )
-                              ) {
-                                onDelete(t.id);
-                              }
-                            }}
-                            aria-label="Delete transaction"
-                            className="rounded-xl p-2 text-stone-300 transition-all hover:bg-rose-50 hover:text-rose-500 opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                            onClick={() => onEdit(t)}
+                            aria-label="Edit transaction"
+                            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
-                        </td>
-                      </motion.tr>
-                    );
-                  })}
-                </AnimatePresence>
+                          <button
+                            type="button"
+                            onClick={() => setPendingDelete(t)}
+                            aria-label="Delete transaction"
+                            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
-    </motion.div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete transaction"
+        message={
+          pendingDelete
+            ? `Delete "${pendingDelete.description || pendingDelete.category}" (${formatPeso(pendingDelete.amount)})? This will immediately recalculate your group balance.`
+            : ""
+        }
+        confirmLabel="Delete transaction"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) {
+            onDelete(pendingDelete.id);
+            setPendingDelete(null);
+          }
+        }}
+      />
+    </div>
   );
 }
