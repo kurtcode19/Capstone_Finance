@@ -48,6 +48,7 @@ export function CircularProgressRing({
   trackColor = "rgba(255,255,255,0.2)",
   progressColor = "#FFFFFF",
   label,
+  labelClassName = "text-white",
 }: {
   percentage: number;
   size?: number;
@@ -55,6 +56,7 @@ export function CircularProgressRing({
   trackColor?: string;
   progressColor?: string;
   label?: string;
+  labelClassName?: string;
 }) {
   const clamped = Math.max(0, Math.min(100, percentage));
   const radius = (size - strokeWidth) / 2;
@@ -88,7 +90,7 @@ export function CircularProgressRing({
           className="transition-all duration-700 ease-out"
         />
       </svg>
-      <span className="num absolute text-xs font-bold text-white">
+      <span className={`num absolute text-xs font-bold ${labelClassName}`}>
         {label ?? `${Math.round(clamped)}%`}
       </span>
     </div>

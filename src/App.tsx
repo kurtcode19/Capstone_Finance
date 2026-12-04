@@ -480,7 +480,12 @@ export default function App() {
   if (!user) {
     return (
       <>
-        <AuthScreen onAuthSuccess={setUser} onToast={showToast} />
+        <AuthScreen
+          onAuthSuccess={setUser}
+          onToast={showToast}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
         {toastEl}
       </>
     );
@@ -819,19 +824,40 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-muted transition-colors hover:text-ink lg:hidden"
+          <div className="flex items-center gap-2.5">
+            {/* Theme Switcher Pill (Visible on both Mobile & Desktop) */}
+            <div
+              role="group"
+              aria-label="Color theme"
+              className="inline-flex items-center rounded-full border border-line bg-surface p-0.5 shadow-xs"
             >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4 text-butter" />
-              ) : (
-                <Moon className="h-4 w-4 text-brand-600" />
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={() => theme !== "light" && toggleTheme()}
+                aria-label="Light mode"
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-bold transition-all ${
+                  theme === "light"
+                    ? "bg-brand-600 text-white shadow-xs"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <Sun className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Light</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => theme !== "dark" && toggleTheme()}
+                aria-label="Dark mode"
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-bold transition-all ${
+                  theme === "dark"
+                    ? "bg-elevated text-ink shadow-xs"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <Moon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Dark</span>
+              </button>
+            </div>
 
             <button
               type="button"
@@ -862,6 +888,7 @@ export default function App() {
               {route.tab === "overview" && (
                 <WalletOverviewTab
                   userName={user.name}
+                  theme={theme}
                   summary={walletSummary}
                   obligations={obligations}
                   transactions={walletTx}
@@ -942,6 +969,7 @@ export default function App() {
                   {route.tab === "overview" && (
                     <GroupOverviewTab
                       group={activeGroup}
+                      theme={theme}
                       stats={groupStats}
                       members={groupMembers}
                       transactions={groupTx}
@@ -1080,9 +1108,9 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Floating Pill Bottom Navigation Dock (Inspired by Image 1) */}
+      {/* Mobile Floating Pill Bottom Navigation Dock */}
       <nav className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 lg:hidden">
-        <div className="mobile-pill-dock pointer-events-auto flex w-full max-w-sm items-center justify-between rounded-[28px] border border-white/10 px-3 py-2">
+        <div className="mobile-pill-dock pointer-events-auto flex w-full max-w-sm items-center justify-between rounded-[28px] px-3 py-2">
           {(isPersonal ? personalTabs.slice(0, 2) : groupTabs.slice(0, 2)).map(
             (item) => {
               const active = route.tab === item.id;
@@ -1103,15 +1131,17 @@ export default function App() {
                         })
                   }
                   className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-1.5 text-[10px] font-semibold transition-all ${
-                    active ? "text-white" : "text-slate-400 hover:text-slate-200"
+                    active ? "dock-item-active" : "dock-item-inactive"
                   }`}
                 >
                   <span
                     className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
                       active
-                        ? isPersonal
-                          ? "bg-mint text-[#0E1F16]"
-                          : "bg-periwinkle text-white"
+                        ? theme === "light"
+                          ? "bg-brand-600 text-white"
+                          : isPersonal
+                            ? "bg-mint text-[#0E1F16]"
+                            : "bg-periwinkle text-white"
                         : ""
                     }`}
                   >
@@ -1130,9 +1160,11 @@ export default function App() {
               onClick={() => openQuickAdd()}
               aria-label="Quick add transaction"
               className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg transition-transform active:scale-95 ${
-                isPersonal
-                  ? "bg-butter text-[#141625]"
-                  : "bg-brand-600 text-white"
+                theme === "light"
+                  ? "bg-tangerine text-white"
+                  : isPersonal
+                    ? "bg-butter text-[#141625]"
+                    : "bg-brand-600 text-white"
               }`}
             >
               <Plus className="h-5 w-5 stroke-[2.5]" />
@@ -1159,15 +1191,17 @@ export default function App() {
                         })
                   }
                   className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-1.5 text-[10px] font-semibold transition-all ${
-                    active ? "text-white" : "text-slate-400 hover:text-slate-200"
+                    active ? "dock-item-active" : "dock-item-inactive"
                   }`}
                 >
                   <span
                     className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
                       active
-                        ? isPersonal
-                          ? "bg-mint text-[#0E1F16]"
-                          : "bg-periwinkle text-white"
+                        ? theme === "light"
+                          ? "bg-brand-600 text-white"
+                          : isPersonal
+                            ? "bg-mint text-[#0E1F16]"
+                            : "bg-periwinkle text-white"
                         : ""
                     }`}
                   >

@@ -46,7 +46,10 @@
   --accent-warm-ink: #17181E;
 
   --card-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.45);
-  --dock-bg: rgba(28, 30, 38, 0.92);
+  --dock-bg: rgba(28, 30, 38, 0.94);
+  --dock-border: rgba(255, 255, 255, 0.1);
+  --dock-ink: #F8FAFC;
+  --dock-muted: #94A3B8;
   --dock-shadow: 0 18px 40px -10px rgb(0 0 0 / 0.65);
   --chart-grid: #272B38;
   --chart-tick: #8B93AB;
@@ -66,10 +69,10 @@
   --bg-elevated: #F1F3FA;
   --bg-hover: #E8ECFA;
   --text-ink: #141625;
-  --text-muted: #606782;
-  --text-subtle: #8C93AE;
-  --border-line: #E6E9F4;
-  --border-strong: #D5DAF0;
+  --text-muted: #5A617B;
+  --text-subtle: #858CA6;
+  --border-line: #E3E7F2;
+  --border-strong: #CFD6EC;
 
   --accent-primary: #4640DE;
   --accent-primary-ink: #FFFFFF;
@@ -78,15 +81,18 @@
   --accent-warm: #F97316;
   --accent-warm-ink: #FFFFFF;
 
-  --card-shadow: 0 10px 30px -14px rgb(34 41 82 / 0.08);
-  --dock-bg: rgba(20, 22, 37, 0.94);
-  --dock-shadow: 0 16px 36px -10px rgb(20 22 37 / 0.32);
-  --chart-grid: #EDF0F8;
-  --chart-tick: #7A829E;
+  --card-shadow: 0 12px 32px -14px rgb(34 41 82 / 0.1);
+  --dock-bg: rgba(255, 255, 255, 0.94);
+  --dock-border: rgba(20, 22, 37, 0.08);
+  --dock-ink: #141625;
+  --dock-muted: #646B85;
+  --dock-shadow: 0 14px 36px -8px rgb(34 41 82 / 0.18);
+  --chart-grid: #EAEEF7;
+  --chart-tick: #737B97;
   --chart-tooltip-bg: #4640DE;
   --chart-tooltip-text: #FFFFFF;
   --input-bg: #FFFFFF;
-  --input-border: #D9DFEE;
+  --input-border: #D5DCF0;
   --input-focus: #4640DE;
   --input-focus-ring: rgba(70, 64, 222, 0.14);
 
@@ -152,9 +158,18 @@
 /* Signature Floating Pill Dock for Mobile App */
 .mobile-pill-dock {
   background-color: var(--dock-bg);
+  border: 1px solid var(--dock-border);
   box-shadow: var(--dock-shadow);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.dock-item-active {
+  color: var(--dock-ink);
+}
+
+.dock-item-inactive {
+  color: var(--dock-muted);
 }
 
 /* Scrollbar hiding for horizontal quick-op strips */

@@ -1,14 +1,18 @@
 import React, { useState } from "react";
-import { ArrowRight, CheckCircle2, Loader2, ShieldCheck, Sparkles, Wallet } from "lucide-react";
+import { ArrowRight, CheckCircle2, Loader2, Moon, ShieldCheck, Sparkles, Sun, Wallet } from "lucide-react";
 import { api } from "../lib/api";
 import type { AuthUser, ToastHandler } from "../types";
 
 export function AuthScreen({
   onAuthSuccess,
   onToast,
+  theme,
+  onToggleTheme,
 }: {
   onAuthSuccess: (user: AuthUser) => void;
   onToast: ToastHandler;
+  theme: "dark" | "light";
+  onToggleTheme: () => void;
 }) {
   const [isLogin, setIsLogin] = useState(true);
   const [name, setName] = useState("");
@@ -113,7 +117,40 @@ export function AuthScreen({
       </div>
 
       {/* Right Auth Panel (Works great as Mobile App Onboarding too) */}
-      <div className="flex flex-col justify-between bg-canvas px-5 py-8 sm:px-8 lg:col-span-6 lg:justify-center lg:py-12 xl:col-span-5">
+      <div className="relative flex flex-col justify-between bg-canvas px-5 py-8 sm:px-8 lg:col-span-6 lg:justify-center lg:py-12 xl:col-span-5">
+        {/* Top-Right Theme Switcher */}
+        <div className="mb-4 flex justify-end lg:absolute lg:right-8 lg:top-6 lg:mb-0">
+          <div
+            role="group"
+            aria-label="Color theme"
+            className="inline-flex items-center rounded-full border border-line bg-surface p-0.5 shadow-xs"
+          >
+            <button
+              type="button"
+              onClick={() => theme !== "light" && onToggleTheme()}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+                theme === "light"
+                  ? "bg-brand-600 text-white shadow-xs"
+                  : "text-muted hover:text-ink"
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5" />
+              Light
+            </button>
+            <button
+              type="button"
+              onClick={() => theme !== "dark" && onToggleTheme()}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
+                theme === "dark"
+                  ? "bg-elevated text-ink shadow-xs"
+                  : "text-muted hover:text-ink"
+              }`}
+            >
+              <Moon className="h-3.5 w-3.5" />
+              Dark
+            </button>
+          </div>
+        </div>
         {/* Mobile Cobalt Header Banner */}
         <div className="relative mb-6 overflow-hidden rounded-3xl bg-brand-600 p-6 text-white lg:hidden">
           <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-tangerine/40 blur-2xl" />

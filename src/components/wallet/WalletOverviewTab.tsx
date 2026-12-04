@@ -71,6 +71,7 @@ const DONUT_COLORS = ["#76E5A6", "#F4E878", "#7C82F6", "#F97316", "#38BDF8", "#F
 
 export function WalletOverviewTab({
   userName,
+  theme,
   summary,
   obligations,
   transactions,
@@ -82,6 +83,7 @@ export function WalletOverviewTab({
   onNavigateTab,
 }: {
   userName: string;
+  theme: "dark" | "light";
   summary: WalletSummary | null;
   obligations: GroupObligation[];
   transactions: PersonalTransaction[];
@@ -112,65 +114,143 @@ export function WalletOverviewTab({
         ? Math.min(100, Math.round((spendablePool / personalBalance) * 100))
         : 0;
 
+  const isLight = theme === "light";
   const donutData = categoryBreakdown.slice(0, 5);
 
   return (
     <div className="space-y-6">
       {/* Top Hero Grid: Split-Tone Wallet Card + Action Rail (Left) & Cobalt Ring Card (Right) */}
       <div className="grid gap-5 lg:grid-cols-12">
-        {/* Split-Tone Virtual Wallet Card + Vertical Action Rail (Inspired by Image 1) */}
+        {/* Split-Tone Virtual Wallet Card + Vertical Action Rail */}
         <div className="flex gap-3 lg:col-span-7">
-          <div className="flex flex-1 flex-col overflow-hidden rounded-[28px] bg-[#1C1E26] text-white shadow-lg ring-1 ring-white/10">
-            {/* Warm Butter-Yellow Top Band */}
-            <div className="flex items-center justify-between bg-butter px-5 py-4 text-[#141625] sm:px-6">
-              <div className="min-w-0">
+          <div
+            className={`flex flex-1 flex-col overflow-hidden rounded-[28px] shadow-lg transition-colors ${
+              isLight
+                ? "surface-card text-ink"
+                : "bg-[#1C1E26] text-white ring-1 ring-white/10"
+            }`}
+          >
+            {/* Top Band: Electric Cobalt+Tangerine in Light Mode, Butter-Yellow in Dark Mode */}
+            <div
+              className={`relative flex items-center justify-between overflow-hidden px-5 py-4 sm:px-6 ${
+                isLight
+                  ? "bg-brand-600 text-white"
+                  : "bg-butter text-[#141625]"
+              }`}
+            >
+              {isLight && (
+                <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-tangerine/90" />
+              )}
+              <div className="relative z-10 min-w-0">
                 <p className="truncate text-sm font-extrabold tracking-tight sm:text-base">
                   {userName}
                 </p>
-                <p className="mt-0.5 text-xs font-semibold opacity-75">
+                <p
+                  className={`mt-0.5 text-xs font-semibold ${
+                    isLight ? "text-indigo-100" : "opacity-75"
+                  }`}
+                >
                   Personal Wallet · {daysLeft} {daysLeft === 1 ? "day" : "days"} left
                 </p>
               </div>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#141625]/10">
-                <Sparkles className="h-4 w-4 text-[#141625]" />
+              <div
+                className={`relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                  isLight ? "bg-white/20 backdrop-blur-sm" : "bg-[#141625]/10"
+                }`}
+              >
+                <Sparkles
+                  className={`h-4 w-4 ${isLight ? "text-white" : "text-[#141625]"}`}
+                />
               </div>
             </div>
 
-            {/* Deep Charcoal Balance Body */}
+            {/* Balance Body */}
             <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
               <div>
-                <p className="text-xs font-medium text-slate-400">
+                <p
+                  className={`text-xs font-medium ${
+                    isLight ? "text-muted" : "text-slate-400"
+                  }`}
+                >
                   Daily safe-to-spend
                 </p>
                 <div className="mt-1 flex items-baseline gap-2">
-                  <p className="num text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+                  <p
+                    className={`num text-3xl font-extrabold tracking-tight sm:text-4xl ${
+                      isLight ? "text-ink" : "text-white"
+                    }`}
+                  >
                     {formatPeso(dailySafe)}
                   </p>
-                  <span className="text-xs font-semibold text-mint">/ day</span>
+                  <span
+                    className={`text-xs font-bold ${
+                      isLight ? "text-brand-600" : "text-mint"
+                    }`}
+                  >
+                    / day
+                  </span>
                 </div>
-                <p className="mt-1.5 text-xs text-slate-400">
+                <p
+                  className={`mt-1.5 text-xs ${
+                    isLight ? "text-muted" : "text-slate-400"
+                  }`}
+                >
                   {summary?.nextAllowanceDate
                     ? `Paced until ${format(parseISO(summary.nextAllowanceDate), "MMM d")}`
                     : "Set next allowance date for exact daily pacing"}
                 </p>
               </div>
 
-              <div className="mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4">
+              <div
+                className={`mt-5 grid grid-cols-3 gap-2 border-t pt-4 ${
+                  isLight ? "border-line" : "border-white/10"
+                }`}
+              >
                 <div>
-                  <p className="text-[11px] text-slate-400">Cash on hand</p>
-                  <p className="num mt-0.5 truncate text-sm font-bold text-white">
+                  <p
+                    className={`text-[11px] ${
+                      isLight ? "text-muted" : "text-slate-400"
+                    }`}
+                  >
+                    Cash on hand
+                  </p>
+                  <p
+                    className={`num mt-0.5 truncate text-sm font-bold ${
+                      isLight ? "text-ink" : "text-white"
+                    }`}
+                  >
                     {formatPeso(personalBalance, 0)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-slate-400">Saved</p>
-                  <p className="num mt-0.5 truncate text-sm font-bold text-mint">
+                  <p
+                    className={`text-[11px] ${
+                      isLight ? "text-muted" : "text-slate-400"
+                    }`}
+                  >
+                    Saved
+                  </p>
+                  <p
+                    className={`num mt-0.5 truncate text-sm font-bold ${
+                      isLight ? "text-emerald-600" : "text-mint"
+                    }`}
+                  >
                     {formatPeso(savings, 0)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-slate-400">Group dues</p>
-                  <p className="num mt-0.5 truncate text-sm font-bold text-butter">
+                  <p
+                    className={`text-[11px] ${
+                      isLight ? "text-muted" : "text-slate-400"
+                    }`}
+                  >
+                    Group dues
+                  </p>
+                  <p
+                    className={`num mt-0.5 truncate text-sm font-bold ${
+                      isLight ? "text-tangerine" : "text-butter"
+                    }`}
+                  >
                     {formatPeso(pendingDues, 0)}
                   </p>
                 </div>
@@ -448,7 +528,12 @@ export function WalletOverviewTab({
                     stroke="#7C82F6"
                     strokeWidth={3}
                     fill="url(#personalSpendFill)"
-                    activeDot={{ r: 6, fill: "#76E5A6", stroke: "#1C1E26", strokeWidth: 2 }}
+                    activeDot={{
+                      r: 6,
+                      fill: isLight ? "#4640DE" : "#76E5A6",
+                      stroke: isLight ? "#FFFFFF" : "#1C1E26",
+                      strokeWidth: 2,
+                    }}
                   />
                 </AreaChart>
               </ResponsiveContainer>

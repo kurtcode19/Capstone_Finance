@@ -37,6 +37,7 @@ const CHART_COLORS = ["#76E5A6", "#7C82F6", "#F4E878", "#F97316", "#38BDF8"];
 
 export function GroupOverviewTab({
   group,
+  theme,
   stats,
   members,
   transactions,
@@ -46,6 +47,7 @@ export function GroupOverviewTab({
   onUpdateGoal,
 }: {
   group: GroupSummary;
+  theme: "dark" | "light";
   stats: GroupStats | null;
   members: GroupMember[];
   transactions: GroupTransaction[];
@@ -60,6 +62,7 @@ export function GroupOverviewTab({
   const [goalInput, setGoalInput] = useState("");
   const [savingGoal, setSavingGoal] = useState(false);
 
+  const isLight = theme === "light";
   const isTreasurer = group.role === "treasurer";
   const fundingGoal = stats?.fundingGoal ?? group.funding_goal;
   const totalContributions = stats?.totalContributions || 0;
@@ -172,16 +175,30 @@ export function GroupOverviewTab({
         </div>
 
         {/* Funding Goal Ring Card */}
-        <div className="flex flex-col justify-between rounded-[28px] bg-[#1C1E26] p-6 text-white shadow-lg ring-1 ring-white/10 lg:col-span-5">
+        <div
+          className={`flex flex-col justify-between rounded-[28px] p-6 shadow-lg transition-colors lg:col-span-5 ${
+            isLight
+              ? "surface-card text-ink"
+              : "bg-[#1C1E26] text-white ring-1 ring-white/10"
+          }`}
+        >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-slate-300">
+            <p
+              className={`text-xs font-semibold ${
+                isLight ? "text-muted" : "text-slate-300"
+              }`}
+            >
               Funding goal progress
             </p>
             {isTreasurer && !editingGoal && (
               <button
                 type="button"
                 onClick={startEditGoal}
-                className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/20"
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  isLight
+                    ? "bg-elevated text-ink hover:opacity-85"
+                    : "bg-white/10 text-slate-200 hover:bg-white/20"
+                }`}
               >
                 <Pencil className="h-3 w-3" />
                 Edit goal
@@ -191,7 +208,11 @@ export function GroupOverviewTab({
               <button
                 type="button"
                 onClick={() => setEditingGoal(false)}
-                className="rounded-full bg-white/10 p-1.5 text-slate-300 hover:bg-white/20"
+                className={`rounded-full p-1.5 ${
+                  isLight
+                    ? "bg-elevated text-muted hover:text-ink"
+                    : "bg-white/10 text-slate-300 hover:bg-white/20"
+                }`}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -204,7 +225,7 @@ export function GroupOverviewTab({
               className="my-auto flex items-center gap-2 py-4"
             >
               <div className="relative flex-1">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-muted">
                   ₱
                 </span>
                 <input
@@ -213,7 +234,7 @@ export function GroupOverviewTab({
                   step="100"
                   value={goalInput}
                   onChange={(e) => setGoalInput(e.target.value)}
-                  className="num w-full rounded-xl border border-white/20 bg-white/5 py-2.5 pl-8 pr-3 text-sm text-white focus:border-mint focus:outline-none"
+                  className="field-input num pl-8"
                   autoFocus
                   required
                 />
@@ -221,7 +242,11 @@ export function GroupOverviewTab({
               <button
                 type="submit"
                 disabled={savingGoal}
-                className="inline-flex items-center gap-1 rounded-xl bg-mint px-3.5 py-2.5 text-xs font-bold text-[#0E1F16] hover:brightness-95 disabled:opacity-50"
+                className={`inline-flex items-center gap-1 rounded-xl px-3.5 py-2.5 text-xs font-bold disabled:opacity-50 ${
+                  isLight
+                    ? "bg-brand-600 text-white hover:bg-brand-700"
+                    : "bg-mint text-[#0E1F16] hover:brightness-95"
+                }`}
               >
                 <Check className="h-3.5 w-3.5" />
                 Save
@@ -233,15 +258,30 @@ export function GroupOverviewTab({
                 percentage={progressPct}
                 size={68}
                 strokeWidth={6}
-                trackColor="rgba(255,255,255,0.12)"
-                progressColor="#76E5A6"
+                trackColor={isLight ? "#E6E9F4" : "rgba(255,255,255,0.12)"}
+                progressColor={isLight ? "#4640DE" : "#76E5A6"}
+                labelClassName={isLight ? "text-ink" : "text-white"}
               />
               <div className="min-w-0">
-                <p className="text-xs text-slate-400">Target pool</p>
-                <p className="num mt-0.5 text-2xl font-extrabold tracking-tight text-white">
+                <p
+                  className={`text-xs ${
+                    isLight ? "text-muted" : "text-slate-400"
+                  }`}
+                >
+                  Target pool
+                </p>
+                <p
+                  className={`num mt-0.5 text-2xl font-extrabold tracking-tight ${
+                    isLight ? "text-ink" : "text-white"
+                  }`}
+                >
                   {formatPeso(fundingGoal, 0)}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p
+                  className={`mt-0.5 text-xs ${
+                    isLight ? "text-muted" : "text-slate-400"
+                  }`}
+                >
                   {remainingToGoal > 0
                     ? `${formatPeso(remainingToGoal, 0)} remaining`
                     : fundingGoal > 0
@@ -255,7 +295,11 @@ export function GroupOverviewTab({
           <button
             type="button"
             onClick={onOpenNewTransaction}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-butter py-2.5 text-xs font-extrabold text-[#141625] transition-all hover:brightness-95 active:scale-[0.99]"
+            className={`inline-flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-extrabold transition-all active:scale-[0.99] ${
+              isLight
+                ? "bg-brand-600 text-white hover:bg-brand-700"
+                : "bg-butter text-[#141625] hover:brightness-95"
+            }`}
           >
             <Plus className="h-4 w-4" />
             Record group transaction
@@ -458,7 +502,12 @@ export function GroupOverviewTab({
                     stroke="#7C82F6"
                     strokeWidth={3}
                     fill="url(#groupInflowFill)"
-                    activeDot={{ r: 6, fill: "#F97316", stroke: "#1C1E26", strokeWidth: 2 }}
+                    activeDot={{
+                      r: 6,
+                      fill: "#F97316",
+                      stroke: isLight ? "#FFFFFF" : "#1C1E26",
+                      strokeWidth: 2,
+                    }}
                   />
                 </AreaChart>
               </ResponsiveContainer>
