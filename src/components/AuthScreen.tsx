@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowRight, CheckCircle2, Loader2, Moon, ShieldCheck, Sparkles, Sun, Wallet } from "lucide-react";
+import { ArrowRight, CheckCircle2, HelpCircle, Loader2, Moon, ShieldCheck, Sparkles, Sun, Wallet } from "lucide-react";
 import { api } from "../lib/api";
 import type { AuthUser, ToastHandler } from "../types";
 
@@ -8,11 +8,13 @@ export function AuthScreen({
   onToast,
   theme,
   onToggleTheme,
+  onOpenTutorial,
 }: {
   onAuthSuccess: (user: AuthUser) => void;
   onToast: ToastHandler;
   theme: "dark" | "light";
   onToggleTheme: () => void;
+  onOpenTutorial: () => void;
 }) {
   const [isLogin, setIsLogin] = useState(true);
   const [name, setName] = useState("");
@@ -118,8 +120,17 @@ export function AuthScreen({
 
       {/* Right Auth Panel (Works great as Mobile App Onboarding too) */}
       <div className="relative flex flex-col justify-between bg-canvas px-5 py-8 sm:px-8 lg:col-span-6 lg:justify-center lg:py-12 xl:col-span-5">
-        {/* Top-Right Theme Switcher */}
-        <div className="mb-4 flex justify-end lg:absolute lg:right-8 lg:top-6 lg:mb-0">
+        {/* Top-Right Guide + Theme Switcher */}
+        <div className="mb-4 flex items-center justify-end gap-2 lg:absolute lg:right-8 lg:top-6 lg:mb-0">
+          <button
+            type="button"
+            onClick={onOpenTutorial}
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-bold text-ink shadow-xs transition-colors hover:bg-elevated"
+          >
+            <HelpCircle className="h-3.5 w-3.5 text-periwinkle" />
+            How to use
+          </button>
+
           <div
             role="group"
             aria-label="Color theme"

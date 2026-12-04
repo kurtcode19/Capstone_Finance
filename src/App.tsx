@@ -3,6 +3,7 @@ import {
   ArrowRightLeft,
   Calculator,
   ChevronDown,
+  HelpCircle,
   History,
   LayoutDashboard,
   Loader2,
@@ -35,6 +36,7 @@ import {
 } from "./components/modals/QuickAddModal";
 import { CreateJoinGroupModal } from "./components/modals/CreateJoinGroupModal";
 import { ProfileSettingsModal } from "./components/modals/ProfileSettingsModal";
+import { TutorialModal } from "./components/modals/TutorialModal";
 import type {
   AllowanceCycle,
   AuthUser,
@@ -133,6 +135,7 @@ export default function App() {
     useState<GroupTransaction | null>(null);
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [mobileSwitcherOpen, setMobileSwitcherOpen] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     const attr = document.documentElement.getAttribute("data-theme");
@@ -247,6 +250,26 @@ export default function App() {
     },
     [showToast, navigate]
   );
+
+  const closeTutorial = useCallback(() => {
+    setTutorialOpen(false);
+    try {
+      localStorage.setItem("capstone-tutorial-seen", "1");
+    } catch {
+      // ignore storage error
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    try {
+      if (!localStorage.getItem("capstone-tutorial-seen")) {
+        setTutorialOpen(true);
+      }
+    } catch {
+      // ignore storage error
+    }
+  }, [user]);
 
   useEffect(() => {
     if (user) {
@@ -485,7 +508,9 @@ export default function App() {
           onToast={showToast}
           theme={theme}
           onToggleTheme={toggleTheme}
+          onOpenTutorial={() => setTutorialOpen(true)}
         />
+        <TutorialModal open={tutorialOpen} onClose={closeTutorial} />
         {toastEl}
       </>
     );
@@ -737,8 +762,22 @@ export default function App() {
           </div>
         </div>
 
-        {/* Footer: Profile & Allowance Settings + Logout */}
-        <div className="border-t border-line p-3.5">
+        {/* Footer: Guide + Profile & Allowance Settings + Logout */}
+        <div className="space-y-2 border-t border-line p-3.5">
+          <button
+            type="button"
+            onClick={() => setTutorialOpen(true)}
+            className="flex w-full items-center justify-between rounded-2xl border border-line bg-elevated/40 px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-elevated"
+          >
+            <span className="flex items-center gap-2">
+              <HelpCircle className="h-4 w-4 text-periwinkle" />
+              How to use guide
+            </span>
+            <span className="rounded-md bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+              5 steps
+            </span>
+          </button>
+
           <div className="flex items-center justify-between gap-2 rounded-2xl bg-elevated/70 p-2">
             <button
               type="button"
@@ -824,7 +863,18 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTutorialOpen(true)}
+              aria-label="How to use guide"
+              title="How to use guide"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs font-bold text-muted shadow-xs transition-colors hover:text-ink sm:px-3"
+            >
+              <HelpCircle className="h-4 w-4 text-periwinkle" />
+              <span className="hidden md:inline">Guide</span>
+            </button>
+
             {/* Theme Switcher Pill (Visible on both Mobile & Desktop) */}
             <div
               role="group"
@@ -1319,6 +1369,18 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setMobileSwitcherOpen(false);
+                    setTutorialOpen(true);
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-elevated/70 py-2.5 text-xs font-bold text-ink"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-periwinkle" />
+                  How to use guide
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileSwitcherOpen(false);
                     handleLogout();
                   }}
                   className="flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold text-rose-500"
@@ -1361,6 +1423,8 @@ export default function App() {
         user={user}
         onSave={handleSaveProfile}
       />
+
+      <TutorialModal open={tutorialOpen} onClose={closeTutorial} />
 
       {toastEl}
     </div>
