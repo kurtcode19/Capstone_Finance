@@ -57,7 +57,7 @@ export function ProfileSettingsModal({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-600">
+          <label className="text-xs font-semibold text-muted">
             Display name
           </label>
           <input
@@ -71,7 +71,7 @@ export function ProfileSettingsModal({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-600">
+            <label className="text-xs font-semibold text-muted">
               Recurring allowance
             </label>
             <div className="relative">
@@ -91,7 +91,7 @@ export function ProfileSettingsModal({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-600">Cycle</label>
+            <label className="text-xs font-semibold text-muted">Cycle</label>
             <select
               value={cycle}
               onChange={(e) => setCycle(e.target.value as AllowanceCycle)}
@@ -105,7 +105,7 @@ export function ProfileSettingsModal({
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-600">
+          <label className="text-xs font-semibold text-muted">
             Next allowance date
           </label>
           <input
@@ -116,22 +116,22 @@ export function ProfileSettingsModal({
           />
         </div>
 
-        <div className="flex justify-end gap-2.5 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-          >
-            {saving ? "Saving..." : "Save settings"}
-          </button>
-        </div>
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-line bg-elevated px-4 py-2 text-sm font-semibold text-ink hover:opacity-85"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50"
+            >
+              {saving ? "Saving..." : "Save settings"}
+            </button>
+          </div>
       </form>
     </Modal>
   );

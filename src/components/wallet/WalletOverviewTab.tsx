@@ -7,21 +7,27 @@ import {
   Banknote,
   Building2,
   CalendarClock,
+  CalendarPlus,
   PiggyBank,
+  Plus,
   Smartphone,
+  Sparkles,
   Wallet,
 } from "lucide-react";
 import {
   Area,
   AreaChart,
   CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { format, parseISO } from "date-fns";
-import { formatPeso } from "../ui";
+import { CircularProgressRing, formatPeso } from "../ui";
 import type {
   GroupObligation,
   PersonalTransaction,
@@ -33,47 +39,53 @@ const WALLET_META: {
   key: WalletType;
   label: string;
   icon: React.ReactNode;
-  accent: string;
+  badgeClass: string;
 }[] = [
   {
     key: "cash",
     label: "Cash",
     icon: <Banknote className="h-4 w-4" />,
-    accent: "bg-emerald-50 text-emerald-700",
+    badgeClass: "bg-mint/20 text-emerald-500",
   },
   {
     key: "gcash",
     label: "GCash",
     icon: <Smartphone className="h-4 w-4" />,
-    accent: "bg-sky-50 text-sky-700",
+    badgeClass: "bg-sky-500/15 text-sky-500",
   },
   {
     key: "maya",
     label: "Maya",
     icon: <Wallet className="h-4 w-4" />,
-    accent: "bg-teal-50 text-teal-700",
+    badgeClass: "bg-teal-500/15 text-teal-500",
   },
   {
     key: "bank",
     label: "Bank",
     icon: <Building2 className="h-4 w-4" />,
-    accent: "bg-slate-100 text-slate-700",
+    badgeClass: "bg-periwinkle/20 text-periwinkle",
   },
 ];
 
+const DONUT_COLORS = ["#76E5A6", "#F4E878", "#7C82F6", "#F97316", "#38BDF8", "#F472B6"];
+
 export function WalletOverviewTab({
+  userName,
   summary,
   obligations,
   transactions,
+  onOpenQuickAdd,
   onPayGroup,
   onLogAllowance,
   onOpenSettings,
   onEditTransaction,
   onNavigateTab,
 }: {
+  userName: string;
   summary: WalletSummary | null;
   obligations: GroupObligation[];
   transactions: PersonalTransaction[];
+  onOpenQuickAdd: () => void;
   onPayGroup: (groupId: number, amount: number) => void;
   onLogAllowance: () => void;
   onOpenSettings: () => void;
@@ -88,126 +100,206 @@ export function WalletOverviewTab({
   const allowanceAmount = summary?.allowanceAmount || 0;
   const totalOutflow = summary?.totalOutflow || 0;
   const categoryBreakdown = summary?.categoryBreakdown || [];
-  const maxCategory = categoryBreakdown[0]?.amount || 1;
   const unpaidObligations = obligations.filter((o) => o.remaining > 0);
   const recentTx = transactions.slice(0, 5);
 
+  // Ratio of available spendable balance vs allowance for the circular ring
+  const spendablePool = Math.max(0, personalBalance - savings - pendingDues);
+  const allowanceRingPct =
+    allowanceAmount > 0
+      ? Math.min(100, Math.round((spendablePool / allowanceAmount) * 100))
+      : personalBalance > 0
+        ? Math.min(100, Math.round((spendablePool / personalBalance) * 100))
+        : 0;
+
+  const donutData = categoryBreakdown.slice(0, 5);
+
   return (
     <div className="space-y-6">
-      {/* Safe-to-Spend Hero */}
-      <section className="rounded-2xl bg-slate-950 p-6 text-white shadow-sm sm:p-8">
-        <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
-          <div className="space-y-5 lg:col-span-7">
-            <div>
-              <p className="text-sm font-medium text-emerald-400">
-                Daily safe-to-spend limit
-              </p>
-              <div className="mt-1.5 flex items-baseline gap-3">
-                <p className="num font-mono text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-                  {formatPeso(dailySafe)}
+      {/* Top Hero Grid: Split-Tone Wallet Card + Action Rail (Left) & Cobalt Ring Card (Right) */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Split-Tone Virtual Wallet Card + Vertical Action Rail (Inspired by Image 1) */}
+        <div className="flex gap-3 lg:col-span-7">
+          <div className="flex flex-1 flex-col overflow-hidden rounded-[28px] bg-[#1C1E26] text-white shadow-lg ring-1 ring-white/10">
+            {/* Warm Butter-Yellow Top Band */}
+            <div className="flex items-center justify-between bg-butter px-5 py-4 text-[#141625] sm:px-6">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-extrabold tracking-tight sm:text-base">
+                  {userName}
                 </p>
-                <span className="text-sm text-slate-400">/ day</span>
+                <p className="mt-0.5 text-xs font-semibold opacity-75">
+                  Personal Wallet · {daysLeft} {daysLeft === 1 ? "day" : "days"} left
+                </p>
               </div>
-              <p className="mt-2 text-xs text-slate-400">
-                Calculated for the next{" "}
-                <span className="font-semibold text-slate-200">
-                  {daysLeft} {daysLeft === 1 ? "day" : "days"}
-                </span>
-                {summary?.nextAllowanceDate
-                  ? ` (until ${format(parseISO(summary.nextAllowanceDate), "MMM d")})`
-                  : " · set your next allowance date for exact burn rate"}
-              </p>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#141625]/10">
+                <Sparkles className="h-4 w-4 text-[#141625]" />
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-7 gap-y-3 border-t border-white/10 pt-5">
+            {/* Deep Charcoal Balance Body */}
+            <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
               <div>
-                <p className="text-xs text-slate-400">Total cash on hand</p>
-                <p className="num mt-0.5 text-base font-semibold text-white">
-                  {formatPeso(personalBalance)}
+                <p className="text-xs font-medium text-slate-400">
+                  Daily safe-to-spend
+                </p>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <p className="num text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+                    {formatPeso(dailySafe)}
+                  </p>
+                  <span className="text-xs font-semibold text-mint">/ day</span>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-400">
+                  {summary?.nextAllowanceDate
+                    ? `Paced until ${format(parseISO(summary.nextAllowanceDate), "MMM d")}`
+                    : "Set next allowance date for exact daily pacing"}
                 </p>
               </div>
-              <div>
-                <p className="text-xs text-slate-400">Ring-fenced savings</p>
-                <p className="num mt-0.5 text-base font-semibold text-emerald-400">
-                  {formatPeso(savings)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-400">Pending group dues</p>
-                <p className="num mt-0.5 text-base font-semibold text-amber-400">
-                  {formatPeso(pendingDues)}
-                </p>
+
+              <div className="mt-5 grid grid-cols-3 gap-2 border-t border-white/10 pt-4">
+                <div>
+                  <p className="text-[11px] text-slate-400">Cash on hand</p>
+                  <p className="num mt-0.5 truncate text-sm font-bold text-white">
+                    {formatPeso(personalBalance, 0)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-400">Saved</p>
+                  <p className="num mt-0.5 truncate text-sm font-bold text-mint">
+                    {formatPeso(savings, 0)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-400">Group dues</p>
+                  <p className="num mt-0.5 truncate text-sm font-bold text-butter">
+                    {formatPeso(pendingDues, 0)}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Allowance Quick-Action Card */}
-          <div className="rounded-xl border border-white/10 bg-white/[0.04] p-5 lg:col-span-5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-                <CalendarClock className="h-4 w-4 text-emerald-400" />
-                <span>Allowance schedule</span>
-              </div>
+          {/* Vertical Tactile Action Rail (Image 1 signature) */}
+          <div className="flex w-14 shrink-0 flex-col gap-3 sm:w-16">
+            <button
+              type="button"
+              onClick={onOpenQuickAdd}
+              title="Record transaction"
+              aria-label="Record transaction"
+              className="flex flex-1 items-center justify-center rounded-2xl border border-line bg-surface text-ink shadow-sm transition-transform hover:bg-elevated active:scale-95"
+            >
+              <Plus className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={allowanceAmount > 0 ? onLogAllowance : onOpenSettings}
+              title={
+                allowanceAmount > 0
+                  ? "Log allowance now"
+                  : "Set allowance schedule"
+              }
+              aria-label="Log allowance"
+              className="flex flex-1 items-center justify-center rounded-2xl bg-mint text-[#0E1F16] shadow-sm transition-transform hover:brightness-95 active:scale-95"
+            >
+              <CalendarPlus className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                unpaidObligations.length > 0
+                  ? onPayGroup(
+                      unpaidObligations[0].groupId,
+                      unpaidObligations[0].remaining
+                    )
+                  : onNavigateTab("obligations")
+              }
+              title="Pay group dues"
+              aria-label="Pay group dues"
+              className="flex flex-1 items-center justify-center rounded-2xl bg-periwinkle text-white shadow-sm transition-transform hover:brightness-105 active:scale-95"
+            >
+              <ArrowRightLeft className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Cobalt Allowance & Runway Card (Inspired by Image 2's cobalt ring card) */}
+        <div className="relative flex flex-col justify-between overflow-hidden rounded-[28px] bg-brand-600 p-6 text-white shadow-lg lg:col-span-5">
+          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-tangerine/35 blur-2xl" />
+          <div className="relative z-10 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-semibold text-indigo-100">
+              <CalendarClock className="h-4 w-4 text-butter" />
+              <span>Allowance runway</span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-white/25"
+            >
+              Configure
+            </button>
+          </div>
+
+          <div className="relative z-10 my-4 flex items-center gap-4">
+            <CircularProgressRing
+              percentage={allowanceRingPct}
+              size={64}
+              strokeWidth={6}
+              trackColor="rgba(255,255,255,0.22)"
+              progressColor="#76E5A6"
+            />
+            <div className="min-w-0">
+              <p className="text-xs text-indigo-100/85">
+                {allowanceAmount > 0
+                  ? `Recurring ${summary?.allowanceCycle || "weekly"} allowance`
+                  : "Spendable pool"}
+              </p>
+              <p className="num mt-0.5 text-2xl font-extrabold tracking-tight text-white">
+                {allowanceAmount > 0
+                  ? formatPeso(allowanceAmount, 0)
+                  : formatPeso(spendablePool, 0)}
+              </p>
+              <p className="mt-0.5 text-xs text-indigo-100/80">
+                {formatPeso(spendablePool, 0)} free after savings &amp; dues
+              </p>
+            </div>
+          </div>
+
+          <div className="relative z-10">
+            {allowanceAmount > 0 ? (
+              <button
+                type="button"
+                onClick={onLogAllowance}
+                className="w-full rounded-2xl bg-white py-2.5 text-xs font-bold text-brand-700 shadow-sm transition-all hover:bg-indigo-50 active:scale-[0.99]"
+              >
+                Log {summary?.allowanceCycle || "weekly"} allowance now
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="text-xs font-medium text-slate-300 hover:text-white"
+                className="w-full rounded-2xl bg-white/15 py-2.5 text-xs font-bold text-white ring-1 ring-white/25 transition-colors hover:bg-white/25"
               >
-                Configure
+                Set allowance schedule
               </button>
-            </div>
-
-            {allowanceAmount > 0 ? (
-              <div className="mt-3 space-y-3">
-                <div>
-                  <p className="num font-mono text-2xl font-semibold text-white">
-                    {formatPeso(allowanceAmount, 0)}
-                    <span className="ml-1.5 font-sans text-xs font-normal text-slate-400">
-                      / {summary?.allowanceCycle || "weekly"}
-                    </span>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onLogAllowance}
-                  className="w-full rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-500"
-                >
-                  Log {summary?.allowanceCycle || "weekly"} allowance now
-                </button>
-              </div>
-            ) : (
-              <div className="mt-3 space-y-3">
-                <p className="text-xs leading-relaxed text-slate-400">
-                  Set your recurring allowance amount and next payday to enable
-                  one-click logging and accurate daily limits.
-                </p>
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="w-full rounded-xl bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/15"
-                >
-                  Set allowance schedule
-                </button>
-              </div>
             )}
           </div>
         </div>
-      </section>
+      </div>
 
       {/* Pending Group Obligations Alert */}
       {unpaidObligations.length > 0 && (
-        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50/70 p-5 sm:flex-row sm:items-center">
+        <div className="surface-card flex flex-col justify-between gap-4 rounded-3xl border-tangerine/40 p-5 sm:flex-row sm:items-center">
           <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-tangerine/15 text-tangerine">
+              <AlertCircle className="h-5 w-5" />
+            </span>
             <div>
-              <p className="text-sm font-semibold text-amber-950">
-                You have {formatPeso(pendingDues)} in remaining group
-                contributions
+              <p className="text-sm font-bold text-ink">
+                {formatPeso(pendingDues)} in remaining group contributions
               </p>
-              <p className="mt-0.5 text-xs text-amber-800">
+              <p className="mt-0.5 text-xs text-muted">
                 Across {unpaidObligations.length}{" "}
                 {unpaidObligations.length === 1 ? "project" : "projects"} (
-                {unpaidObligations.map((o) => o.groupName).join(", ")}).
+                {unpaidObligations.map((o) => o.groupName).join(", ")})
               </p>
             </div>
           </div>
@@ -215,7 +307,7 @@ export function WalletOverviewTab({
             <button
               type="button"
               onClick={() => onNavigateTab("obligations")}
-              className="rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-50"
+              className="rounded-xl border border-line bg-elevated px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:opacity-85"
             >
               View all
             </button>
@@ -227,7 +319,7 @@ export function WalletOverviewTab({
                   unpaidObligations[0].remaining
                 )
               }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-brand-700"
             >
               <ArrowRightLeft className="h-3.5 w-3.5" />
               Pay now
@@ -236,52 +328,71 @@ export function WalletOverviewTab({
         </div>
       )}
 
-      {/* Wallet Breakdown */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {WALLET_META.map((w) => {
-          const val = summary?.walletBreakdown?.[w.key] || 0;
-          return (
-            <div key={w.key} className="surface-card rounded-2xl p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-500">
-                  {w.label}
-                </span>
-                <span
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg ${w.accent}`}
-                >
-                  {w.icon}
-                </span>
-              </div>
-              <p
-                className={`num mt-3 font-mono text-xl font-semibold ${
-                  val < 0 ? "text-red-600" : "text-slate-900"
-                }`}
+      {/* Wallets Row (Compact 2x2 on Mobile App, 4-col on Desktop Web) */}
+      <div>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-bold text-ink">Your wallets</h2>
+          <button
+            type="button"
+            onClick={() => onNavigateTab("pockets")}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-periwinkle hover:underline"
+          >
+            <PiggyBank className="h-3.5 w-3.5" />
+            Savings pockets
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+          {WALLET_META.map((w) => {
+            const val = summary?.walletBreakdown?.[w.key] || 0;
+            return (
+              <div
+                key={w.key}
+                className="surface-card rounded-3xl p-4 sm:p-5"
               >
-                {formatPeso(val)}
-              </p>
-            </div>
-          );
-        })}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-muted">
+                    {w.label}
+                  </span>
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-2xl ${w.badgeClass}`}
+                  >
+                    {w.icon}
+                  </span>
+                </div>
+                <p
+                  className={`num mt-3 text-lg font-extrabold tracking-tight sm:text-xl ${
+                    val < 0 ? "text-rose-500" : "text-ink"
+                  }`}
+                >
+                  {formatPeso(val)}
+                </p>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Spending Trend + Category Breakdown */}
+      {/* Analytics Row: Smooth Area Trend + Thick Segmented Donut (Image 1 + Image 2) */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="surface-card rounded-2xl p-6 lg:col-span-7">
-          <div className="mb-5">
-            <h3 className="text-base font-semibold text-slate-900">
-              Daily spending
-            </h3>
-            <p className="text-xs text-slate-500">
-              Recent personal expenses and group transfers
-            </p>
+        <div className="surface-card rounded-3xl p-6 lg:col-span-7">
+          <div className="mb-5 flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-ink">Daily spending</h3>
+              <p className="text-xs text-muted">
+                Recent personal expenses and group transfers
+              </p>
+            </div>
+            <span className="num rounded-full bg-elevated px-3 py-1 text-xs font-bold text-ink">
+              {formatPeso(totalOutflow, 0)} total
+            </span>
           </div>
 
           {(summary?.dailySpendTrend?.length || 0) === 0 ? (
-            <div className="flex h-56 items-center justify-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
+            <div className="flex h-60 items-center justify-center rounded-2xl border border-dashed border-line text-sm text-muted">
               No personal spending recorded yet.
             </div>
           ) : (
-            <div className="h-56 w-full">
+            <div className="h-60 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={summary?.dailySpendTrend || []}>
                   <defs>
@@ -292,34 +403,26 @@ export function WalletOverviewTab({
                       x2="0"
                       y2="1"
                     >
-                      <stop
-                        offset="5%"
-                        stopColor="#0F766E"
-                        stopOpacity={0.2}
-                      />
-                      <stop
-                        offset="95%"
-                        stopColor="#0F766E"
-                        stopOpacity={0}
-                      />
+                      <stop offset="5%" stopColor="#7C82F6" stopOpacity={0.32} />
+                      <stop offset="95%" stopColor="#7C82F6" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#EEF2F6"
+                    stroke="var(--chart-grid)"
                   />
                   <XAxis
                     dataKey="date"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#64748B", fontSize: 12 }}
+                    tick={{ fill: "var(--chart-tick)", fontSize: 12 }}
                     dy={8}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#64748B", fontSize: 12 }}
+                    tick={{ fill: "var(--chart-tick)", fontSize: 12 }}
                     tickFormatter={(v) =>
                       `₱${v >= 1000 ? (v / 1000).toFixed(1) + "k" : v}`
                     }
@@ -327,18 +430,25 @@ export function WalletOverviewTab({
                   <Tooltip
                     formatter={(v: any) => formatPeso(Number(v))}
                     contentStyle={{
-                      borderRadius: "12px",
-                      border: "1px solid #E2E8F0",
+                      borderRadius: "14px",
+                      border: "none",
+                      backgroundColor: "var(--chart-tooltip-bg)",
+                      color: "var(--chart-tooltip-text)",
+                      fontWeight: 700,
                       fontSize: "12px",
+                      boxShadow: "0 10px 25px rgba(0,0,0,0.2)",
                     }}
+                    itemStyle={{ color: "var(--chart-tooltip-text)" }}
+                    labelStyle={{ color: "var(--chart-tooltip-text)", opacity: 0.7 }}
                   />
                   <Area
                     type="monotone"
                     dataKey="amount"
                     name="Spent"
-                    stroke="#0F766E"
-                    strokeWidth={2.5}
+                    stroke="#7C82F6"
+                    strokeWidth={3}
                     fill="url(#personalSpendFill)"
+                    activeDot={{ r: 6, fill: "#76E5A6", stroke: "#1C1E26", strokeWidth: 2 }}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -346,108 +456,148 @@ export function WalletOverviewTab({
           )}
         </div>
 
-        <div className="surface-card rounded-2xl p-6 lg:col-span-5">
-          <div className="mb-4 flex items-center justify-between">
+        {/* Thick Donut Breakdown (Directly inspired by Image 1 center screen) */}
+        <div className="surface-card flex flex-col justify-between rounded-3xl p-6 lg:col-span-5">
+          <div className="mb-2 flex items-center justify-between">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">
+              <h3 className="text-base font-bold text-ink">
                 Spending breakdown
               </h3>
-              <p className="text-xs text-slate-500">Top personal categories</p>
+              <p className="text-xs text-muted">Top personal categories</p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab("pockets")}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:text-brand-700"
-            >
-              <PiggyBank className="h-3.5 w-3.5" />
-              Goals
-            </button>
           </div>
 
-          {categoryBreakdown.length === 0 ? (
-            <div className="flex h-48 items-center justify-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
-              Expenses will appear here by category.
+          {donutData.length === 0 ? (
+            <div className="flex h-60 items-center justify-center rounded-2xl border border-dashed border-line text-sm text-muted">
+              Expenses will chart here by category.
             </div>
           ) : (
-            <div className="space-y-4">
-              {categoryBreakdown.slice(0, 6).map((item) => {
-                const share =
-                  totalOutflow > 0
-                    ? Math.round((item.amount / totalOutflow) * 100)
-                    : 0;
-                const width = Math.max(
-                  6,
-                  Math.round((item.amount / maxCategory) * 100)
-                );
-                return (
-                  <div key={item.category} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="truncate font-medium text-slate-700">
+            <>
+              <div className="relative mx-auto my-2 h-48 w-full max-w-[220px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={donutData}
+                      dataKey="amount"
+                      nameKey="category"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={62}
+                      outerRadius={84}
+                      paddingAngle={4}
+                      cornerRadius={8}
+                      stroke="none"
+                    >
+                      {donutData.map((entry, idx) => (
+                        <Cell
+                          key={entry.category}
+                          fill={DONUT_COLORS[idx % DONUT_COLORS.length]}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(v: any) => formatPeso(Number(v))}
+                      contentStyle={{
+                        borderRadius: "12px",
+                        border: "none",
+                        backgroundColor: "var(--chart-tooltip-bg)",
+                        color: "var(--chart-tooltip-text)",
+                        fontWeight: 700,
+                        fontSize: "12px",
+                      }}
+                      itemStyle={{ color: "var(--chart-tooltip-text)" }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="text-[11px] font-medium text-muted">
+                    Total spent
+                  </span>
+                  <span className="num text-lg font-extrabold tracking-tight text-ink">
+                    {formatPeso(totalOutflow, 0)}
+                  </span>
+                </div>
+              </div>
+
+              {/* 3-Column Percentage + Mini Progress Bars (Image 1 signature) */}
+              <div className="mt-3 grid grid-cols-3 gap-3 border-t border-line pt-4">
+                {donutData.slice(0, 3).map((item, idx) => {
+                  const share =
+                    totalOutflow > 0
+                      ? Math.round((item.amount / totalOutflow) * 100)
+                      : 0;
+                  const color = DONUT_COLORS[idx % DONUT_COLORS.length];
+                  return (
+                    <div key={item.category} className="min-w-0">
+                      <p className="truncate text-[11px] font-medium text-muted">
                         {item.category}
-                      </span>
-                      <span className="num shrink-0 font-semibold text-slate-900">
-                        {formatPeso(item.amount, 0)}{" "}
-                        <span className="text-xs font-normal text-slate-400">
-                          ({share}%)
-                        </span>
-                      </span>
+                      </p>
+                      <p className="num mt-0.5 text-base font-extrabold text-ink">
+                        {share}%
+                      </p>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                        <div
+                          style={{
+                            width: `${Math.max(8, share)}%`,
+                            backgroundColor: color,
+                          }}
+                          className="h-full rounded-full"
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        style={{ width: `${width}%` }}
-                        className="h-full rounded-full bg-brand-600"
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       </div>
 
-      {/* Recent Personal Activity */}
-      <div className="surface-card rounded-2xl p-6">
+      {/* Recent Activity */}
+      <div className="surface-card rounded-3xl p-5 sm:p-6">
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">
-              Recent wallet activity
-            </h3>
-            <p className="text-xs text-slate-500">
-              Latest allowance entries, expenses, and group transfers
+            <h3 className="text-base font-bold text-ink">Transactions</h3>
+            <p className="text-xs text-muted">
+              Latest allowance entries, expenses, and transfers
             </p>
           </div>
           {transactions.length > 0 && (
             <button
               type="button"
               onClick={() => onNavigateTab("transactions")}
-              className="text-xs font-semibold text-brand-600 hover:text-brand-700"
+              className="rounded-full bg-elevated px-3.5 py-1.5 text-xs font-bold text-ink transition-colors hover:opacity-85"
             >
-              View all transactions
+              See all
             </button>
           )}
         </div>
 
         {recentTx.length === 0 ? (
-          <p className="py-10 text-center text-sm text-slate-500">
-            No wallet activity yet. Press <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">N</kbd> to record your first entry.
+          <p className="py-10 text-center text-sm text-muted">
+            No wallet activity yet. Tap{" "}
+            <span className="font-bold text-ink">+</span> or press{" "}
+            <kbd className="rounded-md bg-elevated px-1.5 py-0.5 font-mono text-xs text-ink">
+              N
+            </kbd>{" "}
+            to record your first entry.
           </p>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="space-y-2">
             {recentTx.map((t) => (
               <div
                 key={t.id}
                 onClick={() => onEditTransaction(t)}
-                className="-mx-2 flex cursor-pointer items-center justify-between gap-4 rounded-xl px-2 py-3.5 transition-colors hover:bg-slate-50/70"
+                className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-elevated/55 px-3.5 py-3 transition-colors hover:bg-elevated"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
                       t.type === "allowance"
-                        ? "bg-emerald-50 text-emerald-700"
+                        ? "bg-mint/20 text-emerald-500"
                         : t.type === "group_transfer"
-                          ? "bg-indigo-50 text-indigo-700"
-                          : "bg-slate-100 text-slate-700"
+                          ? "bg-periwinkle/20 text-periwinkle"
+                          : "bg-butter/20 text-amber-500"
                     }`}
                   >
                     {t.type === "allowance" ? (
@@ -459,10 +609,10 @@ export function WalletOverviewTab({
                     )}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900">
+                    <p className="truncate text-sm font-bold text-ink">
                       {t.note || t.category}
                     </p>
-                    <p className="truncate text-xs text-slate-500">
+                    <p className="truncate text-xs text-muted">
                       {format(parseISO(t.date), "MMM d, yyyy")} ·{" "}
                       {t.wallet.toUpperCase()}
                       {t.linked_group_name ? ` · ${t.linked_group_name}` : ""}
@@ -470,10 +620,8 @@ export function WalletOverviewTab({
                   </div>
                 </div>
                 <span
-                  className={`num shrink-0 text-sm font-semibold ${
-                    t.type === "allowance"
-                      ? "text-emerald-700"
-                      : "text-slate-900"
+                  className={`num shrink-0 text-sm font-extrabold ${
+                    t.type === "allowance" ? "text-emerald-500" : "text-ink"
                   }`}
                 >
                   {t.type === "allowance" ? "+" : "-"}

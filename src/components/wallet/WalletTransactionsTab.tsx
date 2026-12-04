@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
 import {
+  ArrowDownLeft,
   ArrowRightLeft,
+  ArrowUpRight,
   CalendarPlus,
   Pencil,
   Receipt,
@@ -69,12 +71,12 @@ export function WalletTransactionsTab({
     <div className="space-y-6">
       {/* One-Click Allowance Bar */}
       {allowanceAmount > 0 && (
-        <div className="surface-card flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center">
+        <div className="surface-card flex flex-col justify-between gap-4 rounded-3xl p-5 sm:flex-row sm:items-center">
           <div>
-            <p className="text-sm font-semibold text-slate-900">
+            <p className="text-sm font-bold text-ink">
               Quick log {allowanceCycle} allowance ({formatPeso(allowanceAmount, 0)})
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-muted">
               Adds your configured allowance to the selected wallet and updates
               your next allowance date.
             </p>
@@ -95,7 +97,7 @@ export function WalletTransactionsTab({
               type="button"
               disabled={loggingAllowance}
               onClick={handleQuickAllowance}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl bg-mint px-4 py-2.5 text-xs font-bold text-[#0E1F16] transition-all hover:brightness-95 disabled:opacity-50"
             >
               <CalendarPlus className="h-4 w-4" />
               {loggingAllowance ? "Logging..." : "Log allowance"}
@@ -104,12 +106,12 @@ export function WalletTransactionsTab({
         </div>
       )}
 
-      {/* Personal Ledger Table */}
-      <div className="surface-card rounded-2xl p-6">
+      {/* Personal Ledger Card */}
+      <div className="surface-card rounded-3xl p-5 sm:p-6">
         <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-1 flex-wrap items-center gap-3">
-            <div className="relative min-w-[220px] flex-1 max-w-sm">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <div className="relative min-w-[200px] max-w-sm flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
               <input
                 type="text"
                 value={search}
@@ -133,107 +135,171 @@ export function WalletTransactionsTab({
             </select>
           </div>
 
-          <SegmentedControl
-            options={[
-              { value: "all", label: "All" },
-              { value: "allowance", label: "Allowance" },
-              { value: "expense", label: "Expenses" },
-              { value: "group_transfer", label: "Group" },
-            ]}
-            value={typeFilter}
-            onChange={setTypeFilter}
-          />
+          <div className="overflow-x-auto no-scrollbar">
+            <SegmentedControl
+              options={[
+                { value: "all", label: "All" },
+                { value: "allowance", label: "Allowance" },
+                { value: "expense", label: "Expenses" },
+                { value: "group_transfer", label: "Group" },
+              ]}
+              value={typeFilter}
+              onChange={setTypeFilter}
+            />
+          </div>
         </div>
 
         {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-16 text-center text-slate-500">
-            <Receipt className="mb-3 h-8 w-8 text-slate-300" />
-            <p className="text-sm font-medium text-slate-700">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line py-16 text-center text-muted">
+            <Receipt className="mb-3 h-8 w-8 text-subtle" />
+            <p className="text-sm font-semibold text-ink">
               {transactions.length === 0
                 ? "No personal transactions recorded yet"
                 : "No transactions match your filters"}
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
-                  <th className="pb-3 pr-4">Date</th>
-                  <th className="pb-3 pr-4">Description</th>
-                  <th className="pb-3 pr-4">Category</th>
-                  <th className="pb-3 pr-4">Wallet</th>
-                  <th className="pb-3 text-right">Amount</th>
-                  <th className="pb-3 pl-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {filtered.map((t) => (
-                  <tr
-                    key={t.id}
-                    className="transition-colors hover:bg-slate-50/70"
+          <>
+            {/* Mobile App Card List */}
+            <div className="space-y-2.5 sm:hidden">
+              {filtered.map((t) => (
+                <div
+                  key={t.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl bg-elevated/60 p-3.5"
+                >
+                  <div
+                    onClick={() => onEdit(t)}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3"
                   >
-                    <td className="whitespace-nowrap py-3.5 pr-4 font-medium text-slate-900">
-                      {format(parseISO(t.date), "MMM d, yyyy")}
-                    </td>
-                    <td className="py-3.5 pr-4">
-                      <div className="font-medium text-slate-900">
-                        {t.note || t.category}
-                      </div>
-                      {t.linked_group_name && (
-                        <div className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-indigo-600">
-                          <ArrowRightLeft className="h-3 w-3" />
-                          Transferred to {t.linked_group_name}
-                        </div>
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                        t.type === "allowance"
+                          ? "bg-mint/20 text-emerald-500"
+                          : t.type === "group_transfer"
+                            ? "bg-periwinkle/20 text-periwinkle"
+                            : "bg-butter/20 text-amber-500"
+                      }`}
+                    >
+                      {t.type === "allowance" ? (
+                        <ArrowDownLeft className="h-4 w-4" />
+                      ) : t.type === "group_transfer" ? (
+                        <ArrowRightLeft className="h-4 w-4" />
+                      ) : (
+                        <ArrowUpRight className="h-4 w-4" />
                       )}
-                    </td>
-                    <td className="whitespace-nowrap py-3.5 pr-4">
-                      <span className="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                        {t.category}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap py-3.5 pr-4">
-                      <span className="inline-flex rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium uppercase text-emerald-700">
-                        {t.wallet}
-                      </span>
-                    </td>
-                    <td className="num whitespace-nowrap py-3.5 text-right font-semibold">
-                      <span
-                        className={
-                          t.type === "allowance"
-                            ? "text-emerald-700"
-                            : "text-slate-900"
-                        }
-                      >
-                        {t.type === "allowance" ? "+" : "-"}
-                        {formatPeso(t.amount)}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap py-3.5 pl-4 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onEdit(t)}
-                          aria-label="Edit transaction"
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPendingDelete(t)}
-                          aria-label="Delete transaction"
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-ink">
+                        {t.note || t.category}
+                      </p>
+                      <p className="truncate text-xs text-muted">
+                        {format(parseISO(t.date), "MMM d")} · {t.wallet.toUpperCase()} · {t.category}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span
+                      className={`num text-sm font-extrabold ${
+                        t.type === "allowance" ? "text-emerald-500" : "text-ink"
+                      }`}
+                    >
+                      {t.type === "allowance" ? "+" : "-"}
+                      {formatPeso(t.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDelete(t)}
+                      aria-label="Delete transaction"
+                      className="rounded-lg p-1.5 text-subtle hover:bg-rose-500/15 hover:text-rose-500"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b border-line text-xs font-semibold text-muted">
+                    <th className="pb-3 pr-4">Date</th>
+                    <th className="pb-3 pr-4">Description</th>
+                    <th className="pb-3 pr-4">Category</th>
+                    <th className="pb-3 pr-4">Wallet</th>
+                    <th className="pb-3 text-right">Amount</th>
+                    <th className="pb-3 pl-4 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-line text-sm">
+                  {filtered.map((t) => (
+                    <tr
+                      key={t.id}
+                      className="transition-colors hover:bg-elevated/50"
+                    >
+                      <td className="whitespace-nowrap py-3.5 pr-4 font-semibold text-ink">
+                        {format(parseISO(t.date), "MMM d, yyyy")}
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        <div className="font-semibold text-ink">
+                          {t.note || t.category}
+                        </div>
+                        {t.linked_group_name && (
+                          <div className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-periwinkle">
+                            <ArrowRightLeft className="h-3 w-3" />
+                            Transferred to {t.linked_group_name}
+                          </div>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap py-3.5 pr-4">
+                        <span className="inline-flex rounded-full bg-elevated px-2.5 py-0.5 text-xs font-semibold text-muted">
+                          {t.category}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap py-3.5 pr-4">
+                        <span className="inline-flex rounded-full bg-mint/15 px-2.5 py-0.5 text-xs font-bold uppercase text-emerald-500">
+                          {t.wallet}
+                        </span>
+                      </td>
+                      <td className="num whitespace-nowrap py-3.5 text-right font-extrabold">
+                        <span
+                          className={
+                            t.type === "allowance"
+                              ? "text-emerald-500"
+                              : "text-ink"
+                          }
+                        >
+                          {t.type === "allowance" ? "+" : "-"}
+                          {formatPeso(t.amount)}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap py-3.5 pl-4 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onEdit(t)}
+                            aria-label="Edit transaction"
+                            className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-ink"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingDelete(t)}
+                            aria-label="Delete transaction"
+                            className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 

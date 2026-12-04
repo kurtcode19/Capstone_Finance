@@ -65,14 +65,14 @@ export function CreateJoinGroupModal({
       title="Group project workspace"
       description="Create a new shared treasury or join an existing team with an invite code."
     >
-      <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+      <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-2xl bg-elevated p-1">
         <button
           type="button"
           onClick={() => setTab("create")}
-          className={`rounded-lg py-2 text-sm font-medium transition-all ${
+          className={`rounded-xl py-2 text-sm font-bold transition-all ${
             tab === "create"
-              ? "bg-white text-slate-900 shadow-xs"
-              : "text-slate-500 hover:text-slate-800"
+              ? "bg-brand-600 text-white shadow-sm"
+              : "text-muted hover:text-ink"
           }`}
         >
           Create group
@@ -80,10 +80,10 @@ export function CreateJoinGroupModal({
         <button
           type="button"
           onClick={() => setTab("join")}
-          className={`rounded-lg py-2 text-sm font-medium transition-all ${
+          className={`rounded-xl py-2 text-sm font-bold transition-all ${
             tab === "join"
-              ? "bg-white text-slate-900 shadow-xs"
-              : "text-slate-500 hover:text-slate-800"
+              ? "bg-brand-600 text-white shadow-sm"
+              : "text-muted hover:text-ink"
           }`}
         >
           Join with code
@@ -93,7 +93,7 @@ export function CreateJoinGroupModal({
       {tab === "create" ? (
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-600">
+            <label className="text-xs font-semibold text-muted">
               Project or group name
             </label>
             <input
@@ -109,7 +109,7 @@ export function CreateJoinGroupModal({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-600">
+              <label className="text-xs font-semibold text-muted">
                 Funding goal
               </label>
               <div className="relative">
@@ -129,7 +129,7 @@ export function CreateJoinGroupModal({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-600">
+              <label className="text-xs font-semibold text-muted">
                 Contribution split
               </label>
               <select
@@ -145,7 +145,7 @@ export function CreateJoinGroupModal({
 
           {splitMode === "fixed_periodic" && (
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-600">
+              <label className="text-xs font-semibold text-muted">
                 Target due per member
               </label>
               <div className="relative">
@@ -169,14 +169,14 @@ export function CreateJoinGroupModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-xl border border-line bg-elevated px-4 py-2 text-sm font-semibold text-ink hover:opacity-85"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50"
             >
               {submitting ? "Creating..." : "Create group"}
             </button>
@@ -185,7 +185,7 @@ export function CreateJoinGroupModal({
       ) : (
         <form onSubmit={handleJoin} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-600">
+            <label className="text-xs font-semibold text-muted">
               6-character invite code
             </label>
             <input
@@ -204,14 +204,14 @@ export function CreateJoinGroupModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-xl border border-line bg-elevated px-4 py-2 text-sm font-semibold text-ink hover:opacity-85"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50"
             >
               {submitting ? "Joining..." : "Join group"}
             </button>

@@ -211,10 +211,10 @@ export function QuickAddModal({
     <Modal open={open} onClose={onClose} title={title}>
       {/* Prominent Context Badge */}
       <div
-        className={`mb-5 flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold ${
+        className={`mb-5 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-bold ${
           scope === "personal"
-            ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/70"
-            : "bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200/70"
+            ? "bg-mint/15 text-emerald-500 ring-1 ring-mint/30"
+            : "bg-periwinkle/15 text-periwinkle ring-1 ring-periwinkle/30"
         }`}
       >
         {scope === "personal" ? (
@@ -235,17 +235,17 @@ export function QuickAddModal({
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Mode Switcher */}
         {scope === "personal" && !editingPersonal && (
-          <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-elevated p-1">
             <button
               type="button"
               onClick={() => {
                 setPersonalMode("expense");
                 setCategory(PERSONAL_EXPENSE_CATEGORIES[0]);
               }}
-              className={`rounded-lg py-2 text-xs font-medium transition-all ${
+              className={`rounded-xl py-2 text-xs font-bold transition-all ${
                 personalMode === "expense"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-brand-600 text-white shadow-sm"
+                  : "text-muted hover:text-ink"
               }`}
             >
               Expense
@@ -256,10 +256,10 @@ export function QuickAddModal({
                 setPersonalMode("allowance");
                 setCategory("Allowance");
               }}
-              className={`rounded-lg py-2 text-xs font-medium transition-all ${
+              className={`rounded-xl py-2 text-xs font-bold transition-all ${
                 personalMode === "allowance"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-mint text-[#0E1F16] shadow-sm"
+                  : "text-muted hover:text-ink"
               }`}
             >
               Allowance
@@ -271,10 +271,10 @@ export function QuickAddModal({
                 setWallet("gcash");
               }}
               disabled={groups.length === 0}
-              className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition-all disabled:opacity-40 ${
+              className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-bold transition-all disabled:opacity-40 ${
                 personalMode === "pay_group"
-                  ? "bg-white text-indigo-700 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-periwinkle text-white shadow-sm"
+                  : "text-muted hover:text-ink"
               }`}
             >
               <ArrowRightLeft className="h-3 w-3" />
@@ -284,17 +284,17 @@ export function QuickAddModal({
         )}
 
         {scope === "group" && (
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-elevated p-1">
             <button
               type="button"
               onClick={() => {
                 setGroupType("contribution");
                 setCategory(CONTRIBUTION_CATEGORIES[0]);
               }}
-              className={`rounded-lg py-2 text-sm font-medium transition-all ${
+              className={`rounded-xl py-2 text-sm font-bold transition-all ${
                 groupType === "contribution"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-mint text-[#0E1F16] shadow-sm"
+                  : "text-muted hover:text-ink"
               }`}
             >
               Contribution
@@ -305,10 +305,10 @@ export function QuickAddModal({
                 setGroupType("expense");
                 setCategory(EXPENSE_CATEGORIES[0]);
               }}
-              className={`rounded-lg py-2 text-sm font-medium transition-all ${
+              className={`rounded-xl py-2 text-sm font-bold transition-all ${
                 groupType === "expense"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-brand-600 text-white shadow-sm"
+                  : "text-muted hover:text-ink"
               }`}
             >
               Expense
@@ -319,7 +319,7 @@ export function QuickAddModal({
         {/* Amount + Date */}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-600">Amount</label>
+            <label className="text-xs font-semibold text-muted">Amount</label>
             <div className="relative">
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">
                 ₱
@@ -339,7 +339,7 @@ export function QuickAddModal({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-600">Date</label>
+            <label className="text-xs font-semibold text-muted">Date</label>
             <input
               type="date"
               value={date}
@@ -355,7 +355,7 @@ export function QuickAddModal({
           <>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-semibold text-muted">
                   Payment wallet
                 </label>
                 <select
@@ -373,7 +373,7 @@ export function QuickAddModal({
 
               {personalMode === "pay_group" ? (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-600">
+                  <label className="text-xs font-semibold text-muted">
                     Destination group
                   </label>
                   <select
@@ -392,7 +392,7 @@ export function QuickAddModal({
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-600">
+                  <label className="text-xs font-semibold text-muted">
                     Category
                   </label>
                   {personalMode === "allowance" ? (
@@ -400,7 +400,7 @@ export function QuickAddModal({
                       type="text"
                       value="Allowance"
                       readOnly
-                      className="field-input bg-slate-50 text-slate-500"
+                      className="field-input opacity-70"
                     />
                   ) : (
                     <select
@@ -425,7 +425,7 @@ export function QuickAddModal({
 
             {personalMode === "pay_group" && (
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-semibold text-muted">
                   GCash / Receipt reference (optional)
                 </label>
                 <input
@@ -446,7 +446,7 @@ export function QuickAddModal({
             <div className="grid gap-4 sm:grid-cols-2">
               {groupType === "contribution" && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-600">
+                  <label className="text-xs font-semibold text-muted">
                     Member
                   </label>
                   <select
@@ -470,7 +470,7 @@ export function QuickAddModal({
                   groupType === "expense" ? "sm:col-span-2" : ""
                 }`}
               >
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-semibold text-muted">
                   Category
                 </label>
                 <select
@@ -501,7 +501,7 @@ export function QuickAddModal({
 
             {groupType === "contribution" && (
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-semibold text-muted">
                   Proof / Reference number (optional)
                 </label>
                 <input
@@ -518,7 +518,7 @@ export function QuickAddModal({
 
         {/* Note / Description */}
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-600">
+          <label className="text-xs font-semibold text-muted">
             {scope === "personal" ? "Note" : "Description"}
           </label>
           <input
@@ -540,20 +540,14 @@ export function QuickAddModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-xl border border-line bg-elevated px-4 py-2.5 text-sm font-semibold text-ink hover:opacity-85"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={submitting}
-            className={`rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50 ${
-              scope === "personal" && personalMode === "pay_group"
-                ? "bg-indigo-600 hover:bg-indigo-700"
-                : scope === "personal"
-                  ? "bg-brand-600 hover:bg-brand-700"
-                  : "bg-indigo-600 hover:bg-indigo-700"
-            }`}
+            className="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
           >
             {submitting
               ? "Saving..."

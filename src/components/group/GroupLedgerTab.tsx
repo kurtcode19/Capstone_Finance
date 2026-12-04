@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from "react";
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   Check,
   Clock,
   Download,
@@ -116,10 +118,10 @@ export function GroupLedgerTab({
     <div className="space-y-6">
       {/* Treasurer Verification Queue */}
       {isTreasurer && pendingQueue.length > 0 && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5">
+        <div className="surface-card rounded-3xl border-tangerine/40 p-5">
           <div className="mb-3 flex items-center gap-2">
-            <Clock className="h-4 w-4 text-amber-600" />
-            <h3 className="text-sm font-semibold text-amber-950">
+            <Clock className="h-4 w-4 text-tangerine" />
+            <h3 className="text-sm font-bold text-ink">
               Pending contributions awaiting verification ({pendingQueue.length})
             </h3>
           </div>
@@ -127,16 +129,16 @@ export function GroupLedgerTab({
             {pendingQueue.map((t) => (
               <div
                 key={t.id}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-amber-200/80 bg-white p-3.5 sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-3 rounded-2xl bg-elevated/70 p-3.5 sm:flex-row sm:items-center"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900">
+                  <p className="text-sm font-bold text-ink">
                     {t.member_name || "Member"} ·{" "}
-                    <span className="num text-emerald-700">
+                    <span className="num text-emerald-500">
                       {formatPeso(t.amount)}
                     </span>
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted">
                     {format(parseISO(t.date), "MMM d, yyyy")}
                     {t.description ? ` · ${t.description}` : ""}
                     {t.proof_ref ? ` · Ref: ${t.proof_ref}` : ""}
@@ -146,7 +148,7 @@ export function GroupLedgerTab({
                   <button
                     type="button"
                     onClick={() => onVerify(t.id, "reject")}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-red-50 hover:text-red-600"
+                    className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-bold text-muted hover:text-rose-500"
                   >
                     <X className="h-3.5 w-3.5" />
                     Reject
@@ -154,7 +156,7 @@ export function GroupLedgerTab({
                   <button
                     type="button"
                     onClick={() => onVerify(t.id, "verify")}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    className="inline-flex items-center gap-1 rounded-xl bg-mint px-3 py-1.5 text-xs font-bold text-[#0E1F16] hover:brightness-95"
                   >
                     <Check className="h-3.5 w-3.5" />
                     Verify
@@ -168,28 +170,26 @@ export function GroupLedgerTab({
 
       {/* Filtered Summary Strip */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="surface-card rounded-2xl p-5">
-          <p className="text-xs font-medium text-slate-500">
-            Verified inflow
-          </p>
-          <p className="num mt-1 font-mono text-xl font-semibold text-emerald-700">
+        <div className="surface-card rounded-3xl p-5">
+          <p className="text-xs font-semibold text-muted">Verified inflow</p>
+          <p className="num mt-1.5 text-2xl font-extrabold tracking-tight text-emerald-500">
             +{formatPeso(summary.inflow)}
           </p>
         </div>
-        <div className="surface-card rounded-2xl p-5">
-          <p className="text-xs font-medium text-slate-500">Filtered outflow</p>
-          <p className="num mt-1 font-mono text-xl font-semibold text-slate-900">
+        <div className="surface-card rounded-3xl p-5">
+          <p className="text-xs font-semibold text-muted">Filtered outflow</p>
+          <p className="num mt-1.5 text-2xl font-extrabold tracking-tight text-ink">
             -{formatPeso(summary.outflow)}
           </p>
         </div>
-        <div className="surface-card rounded-2xl p-5">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="surface-card rounded-3xl p-5">
+          <p className="text-xs font-semibold text-muted">
             Net ({filtered.length}{" "}
             {filtered.length === 1 ? "entry" : "entries"})
           </p>
           <p
-            className={`num mt-1 font-mono text-xl font-semibold ${
-              summary.net >= 0 ? "text-slate-900" : "text-red-600"
+            className={`num mt-1.5 text-2xl font-extrabold tracking-tight ${
+              summary.net >= 0 ? "text-ink" : "text-rose-500"
             }`}
           >
             {summary.net >= 0 ? "+" : "-"}
@@ -198,12 +198,12 @@ export function GroupLedgerTab({
         </div>
       </div>
 
-      {/* Main Ledger Table */}
-      <div className="surface-card rounded-2xl p-6">
+      {/* Main Ledger */}
+      <div className="surface-card rounded-3xl p-5 sm:p-6">
         <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-1 flex-wrap items-center gap-3">
-            <div className="relative min-w-[220px] flex-1 max-w-sm">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <div className="relative min-w-[200px] max-w-sm flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
               <input
                 type="text"
                 value={search}
@@ -217,7 +217,7 @@ export function GroupLedgerTab({
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="field-input w-auto min-w-[160px]"
+                className="field-input w-auto min-w-[150px]"
               >
                 <option value="all">All categories</option>
                 {categories.map((cat) => (
@@ -244,7 +244,7 @@ export function GroupLedgerTab({
               <button
                 type="button"
                 onClick={exportCsv}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-elevated px-3.5 py-2 text-xs font-bold text-ink hover:opacity-85"
               >
                 <Download className="h-3.5 w-3.5" />
                 Export CSV
@@ -254,109 +254,181 @@ export function GroupLedgerTab({
         </div>
 
         {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-16 text-center text-slate-500">
-            <Receipt className="mb-3 h-8 w-8 text-slate-300" />
-            <p className="text-sm font-medium text-slate-700">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line py-16 text-center text-muted">
+            <Receipt className="mb-3 h-8 w-8 text-subtle" />
+            <p className="text-sm font-bold text-ink">
               {transactions.length === 0
                 ? "No group transactions yet"
                 : "No transactions match your filters"}
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
-                  <th className="pb-3 pr-4">Date</th>
-                  <th className="pb-3 pr-4">Description</th>
-                  <th className="pb-3 pr-4">Category</th>
-                  <th className="pb-3 pr-4">Member</th>
-                  <th className="pb-3 text-right">Amount</th>
-                  <th className="pb-3 pl-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {filtered.map((t) => {
-                  const canModify = isTreasurer || t.status === "pending";
-                  return (
-                    <tr
-                      key={t.id}
-                      className="transition-colors hover:bg-slate-50/70"
+          <>
+            {/* Mobile App Card List */}
+            <div className="space-y-2.5 sm:hidden">
+              {filtered.map((t) => {
+                const canModify = isTreasurer || t.status === "pending";
+                return (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl bg-elevated/60 p-3.5"
+                  >
+                    <div
+                      onClick={() => canModify && onEdit(t)}
+                      className={`flex min-w-0 flex-1 items-center gap-3 ${canModify ? "cursor-pointer" : ""}`}
                     >
-                      <td className="whitespace-nowrap py-3.5 pr-4 font-medium text-slate-900">
-                        {format(parseISO(t.date), "MMM d, yyyy")}
-                      </td>
-                      <td className="py-3.5 pr-4">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-slate-900">
-                            {t.description || t.category}
-                          </span>
-                          {t.status === "pending" && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                              Pending
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-slate-400">
-                          {t.proof_ref ? `Ref: ${t.proof_ref}` : `By ${t.created_by_email?.split("@")[0] || "Team"}`}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap py-3.5 pr-4">
-                        <span className="inline-flex rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                          {t.category}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap py-3.5 pr-4">
-                        {t.type === "contribution" ? (
-                          <span className="inline-flex rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                            {t.member_name || "Unassigned"}
-                          </span>
+                      <span
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                          t.status === "pending"
+                            ? "bg-tangerine/20 text-tangerine"
+                            : t.type === "contribution"
+                              ? "bg-mint/20 text-emerald-500"
+                              : "bg-rose-500/15 text-rose-500"
+                        }`}
+                      >
+                        {t.status === "pending" ? (
+                          <Clock className="h-4 w-4" />
+                        ) : t.type === "contribution" ? (
+                          <ArrowDownLeft className="h-4 w-4" />
                         ) : (
-                          <span className="text-xs text-slate-400">—</span>
+                          <ArrowUpRight className="h-4 w-4" />
                         )}
-                      </td>
-                      <td className="num whitespace-nowrap py-3.5 text-right font-semibold">
-                        <span
-                          className={
-                            t.type === "contribution"
-                              ? "text-emerald-700"
-                              : "text-slate-900"
-                          }
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-ink">
+                          {t.description || t.category}
+                        </p>
+                        <p className="truncate text-xs text-muted">
+                          {format(parseISO(t.date), "MMM d")}
+                          {t.member_name ? ` · ${t.member_name}` : ` · ${t.category}`}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        className={`num text-sm font-extrabold ${
+                          t.type === "contribution"
+                            ? "text-emerald-500"
+                            : "text-ink"
+                        }`}
+                      >
+                        {t.type === "contribution" ? "+" : "-"}
+                        {formatPeso(t.amount)}
+                      </span>
+                      {canModify && (
+                        <button
+                          type="button"
+                          onClick={() => setPendingDelete(t)}
+                          aria-label="Delete transaction"
+                          className="rounded-lg p-1.5 text-subtle hover:bg-rose-500/15 hover:text-rose-500"
                         >
-                          {t.type === "contribution" ? "+" : "-"}
-                          {formatPeso(t.amount)}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap py-3.5 pl-4 text-right">
-                        {canModify ? (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => onEdit(t)}
-                              aria-label="Edit transaction"
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setPendingDelete(t)}
-                              aria-label="Delete transaction"
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="border-b border-line text-xs font-semibold text-muted">
+                    <th className="pb-3 pr-4">Date</th>
+                    <th className="pb-3 pr-4">Description</th>
+                    <th className="pb-3 pr-4">Category</th>
+                    <th className="pb-3 pr-4">Member</th>
+                    <th className="pb-3 text-right">Amount</th>
+                    <th className="pb-3 pl-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line text-sm">
+                  {filtered.map((t) => {
+                    const canModify = isTreasurer || t.status === "pending";
+                    return (
+                      <tr
+                        key={t.id}
+                        className="transition-colors hover:bg-elevated/50"
+                      >
+                        <td className="whitespace-nowrap py-3.5 pr-4 font-semibold text-ink">
+                          {format(parseISO(t.date), "MMM d, yyyy")}
+                        </td>
+                        <td className="py-3.5 pr-4">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-ink">
+                              {t.description || t.category}
+                            </span>
+                            {t.status === "pending" && (
+                              <span className="rounded-full bg-tangerine/20 px-2 py-0.5 text-[10px] font-bold text-tangerine">
+                                Pending
+                              </span>
+                            )}
                           </div>
-                        ) : (
-                          <span className="text-xs text-slate-300">Locked</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                          <div className="text-xs text-muted">
+                            {t.proof_ref
+                              ? `Ref: ${t.proof_ref}`
+                              : `By ${t.created_by_email?.split("@")[0] || "Team"}`}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap py-3.5 pr-4">
+                          <span className="inline-flex rounded-full bg-elevated px-2.5 py-0.5 text-xs font-semibold text-muted">
+                            {t.category}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap py-3.5 pr-4">
+                          {t.type === "contribution" ? (
+                            <span className="inline-flex rounded-full bg-periwinkle/15 px-2.5 py-0.5 text-xs font-bold text-periwinkle">
+                              {t.member_name || "Unassigned"}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-subtle">—</span>
+                          )}
+                        </td>
+                        <td className="num whitespace-nowrap py-3.5 text-right font-extrabold">
+                          <span
+                            className={
+                              t.type === "contribution"
+                                ? "text-emerald-500"
+                                : "text-ink"
+                            }
+                          >
+                            {t.type === "contribution" ? "+" : "-"}
+                            {formatPeso(t.amount)}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap py-3.5 pl-4 text-right">
+                          {canModify ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => onEdit(t)}
+                                aria-label="Edit transaction"
+                                className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-ink"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPendingDelete(t)}
+                                aria-label="Delete transaction"
+                                className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-subtle">Locked</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 

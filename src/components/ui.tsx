@@ -19,21 +19,78 @@ export function SegmentedControl<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5">
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          onClick={() => onChange(opt.value)}
-          className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
-            value === opt.value
-              ? "bg-white text-slate-900 shadow-xs"
-              : "text-slate-500 hover:text-slate-800"
-          }`}
-        >
-          {opt.label}
-        </button>
-      ))}
+    <div className="inline-flex rounded-full border border-line bg-elevated p-1">
+      {options.map((opt) => {
+        const active = value === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => onChange(opt.value)}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+              active
+                ? "bg-brand-600 text-white shadow-sm"
+                : "text-muted hover:text-ink"
+            }`}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function CircularProgressRing({
+  percentage,
+  size = 56,
+  strokeWidth = 5,
+  trackColor = "rgba(255,255,255,0.2)",
+  progressColor = "#FFFFFF",
+  label,
+}: {
+  percentage: number;
+  size?: number;
+  strokeWidth?: number;
+  trackColor?: string;
+  progressColor?: string;
+  label?: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, percentage));
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (clamped / 100) * circumference;
+
+  return (
+    <div
+      className="relative inline-flex shrink-0 items-center justify-center"
+      style={{ width: size, height: size }}
+    >
+      <svg width={size} height={size} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={trackColor}
+          strokeWidth={strokeWidth}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={progressColor}
+          strokeWidth={strokeWidth}
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          className="transition-all duration-700 ease-out"
+        />
+      </svg>
+      <span className="num absolute text-xs font-bold text-white">
+        {label ?? `${Math.round(clamped)}%`}
+      </span>
     </div>
   );
 }
@@ -63,42 +120,43 @@ export function Modal({
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
             onClick={onClose}
-            className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/60 backdrop-blur-[3px]"
           />
           <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 8 }}
+            initial={{ opacity: 0, scale: 0.97, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 8 }}
+            exit={{ opacity: 0, scale: 0.97, y: 16 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-title"
-            className="relative z-10 w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+            className="surface-card relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-6 pb-8 shadow-2xl sm:rounded-3xl sm:pb-6"
           >
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line sm:hidden" />
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>
                 <h2
                   id="modal-title"
-                  className="text-lg font-semibold tracking-tight text-slate-900"
+                  className="text-lg font-bold tracking-tight text-ink"
                 >
                   {title}
                 </h2>
                 {description && (
-                  <p className="mt-0.5 text-sm text-slate-500">{description}</p>
+                  <p className="mt-1 text-sm text-muted">{description}</p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close dialog"
-                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-elevated text-muted transition-colors hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -130,21 +188,21 @@ export function ConfirmDialog({
 }) {
   return (
     <Modal open={open} onClose={onCancel} title={title}>
-      <p className="text-sm leading-relaxed text-slate-600">{message}</p>
+      <p className="text-sm leading-relaxed text-muted">{message}</p>
       <div className="mt-6 flex items-center justify-end gap-2.5">
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          className="rounded-xl border border-line bg-elevated px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:opacity-85"
         >
           Cancel
         </button>
         <button
           type="button"
           onClick={onConfirm}
-          className={`rounded-xl px-4 py-2 text-sm font-semibold text-white transition-colors ${
+          className={`rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition-colors ${
             destructive
-              ? "bg-red-600 hover:bg-red-700"
+              ? "bg-rose-600 hover:bg-rose-700"
               : "bg-brand-600 hover:bg-brand-700"
           }`}
         >

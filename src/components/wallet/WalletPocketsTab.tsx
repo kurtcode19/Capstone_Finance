@@ -29,7 +29,6 @@ export function WalletPocketsTab({
   onUpdateGoal: (id: number, payload: SavingsGoalPayload) => Promise<void>;
   onDeleteGoal: (id: number) => void;
 }) {
-  // Allowance schedule form
   const [allowanceAmount, setAllowanceAmount] = useState(
     String(user.allowance_amount || "")
   );
@@ -39,7 +38,6 @@ export function WalletPocketsTab({
   const [nextDate, setNextDate] = useState(user.next_allowance_date || "");
   const [savingSchedule, setSavingSchedule] = useState(false);
 
-  // Goal form
   const [editingId, setEditingId] = useState<number | null>(null);
   const [title, setTitle] = useState("");
   const [targetAmount, setTargetAmount] = useState("");
@@ -113,19 +111,19 @@ export function WalletPocketsTab({
     });
   };
 
+  const barAccents = ["bg-mint", "bg-periwinkle", "bg-butter", "bg-tangerine"];
+
   return (
     <div className="space-y-6">
       {/* Allowance Schedule Card */}
-      <div className="surface-card rounded-2xl p-6">
-        <div className="mb-4 flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-            <CalendarClock className="h-4 w-4" />
+      <div className="surface-card rounded-3xl p-5 sm:p-6">
+        <div className="mb-4 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-mint/20 text-emerald-500">
+            <CalendarClock className="h-5 w-5" />
           </span>
           <div>
-            <h3 className="text-base font-semibold text-slate-900">
-              Allowance schedule
-            </h3>
-            <p className="text-xs text-slate-500">
+            <h3 className="text-base font-bold text-ink">Allowance schedule</h3>
+            <p className="text-xs text-muted">
               Used to compute your daily safe-to-spend limit and one-click
               allowance logging.
             </p>
@@ -137,11 +135,11 @@ export function WalletPocketsTab({
           className="grid gap-4 sm:grid-cols-4 sm:items-end"
         >
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-600">
+            <label className="text-xs font-semibold text-muted">
               Allowance amount
             </label>
             <div className="relative">
-              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-subtle">
                 ₱
               </span>
               <input
@@ -157,7 +155,7 @@ export function WalletPocketsTab({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-600">Cycle</label>
+            <label className="text-xs font-semibold text-muted">Cycle</label>
             <select
               value={allowanceCycle}
               onChange={(e) =>
@@ -172,7 +170,7 @@ export function WalletPocketsTab({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-600">
+            <label className="text-xs font-semibold text-muted">
               Next allowance date
             </label>
             <input
@@ -186,7 +184,7 @@ export function WalletPocketsTab({
           <button
             type="submit"
             disabled={savingSchedule}
-            className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="rounded-2xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
           >
             {savingSchedule ? "Saving..." : "Save schedule"}
           </button>
@@ -195,28 +193,28 @@ export function WalletPocketsTab({
 
       {/* Savings Goals Grid */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="surface-card h-fit rounded-2xl p-6 lg:col-span-4">
+        <div className="surface-card h-fit rounded-3xl p-5 sm:p-6 lg:col-span-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold text-slate-900">
+            <h3 className="text-base font-bold text-ink">
               {editingId !== null ? "Edit savings goal" : "New savings pocket"}
             </h3>
             {editingId !== null && (
               <button
                 type="button"
                 onClick={resetGoalForm}
-                className="text-xs font-medium text-slate-500 hover:text-slate-800"
+                className="text-xs font-semibold text-muted hover:text-ink"
               >
                 Cancel
               </button>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-muted">
             Ring-fenced savings are excluded from your daily safe-to-spend.
           </p>
 
           <form onSubmit={handleSaveGoal} className="mt-5 space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-600">
+              <label className="text-xs font-semibold text-muted">
                 Goal title
               </label>
               <input
@@ -231,11 +229,11 @@ export function WalletPocketsTab({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-semibold text-muted">
                   Target
                 </label>
                 <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-subtle">
                     ₱
                   </span>
                   <input
@@ -252,11 +250,11 @@ export function WalletPocketsTab({
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-semibold text-muted">
                   Saved so far
                 </label>
                 <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-subtle">
                     ₱
                   </span>
                   <input
@@ -273,7 +271,7 @@ export function WalletPocketsTab({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-600">
+              <label className="text-xs font-semibold text-muted">
                 Target date (optional)
               </label>
               <input
@@ -287,7 +285,7 @@ export function WalletPocketsTab({
             <button
               type="submit"
               disabled={savingGoal}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand-600 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-mint py-2.5 text-sm font-bold text-[#0E1F16] transition-all hover:brightness-95 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               {savingGoal
@@ -301,36 +299,36 @@ export function WalletPocketsTab({
 
         <div className="space-y-4 lg:col-span-8">
           {goals.length === 0 ? (
-            <div className="surface-card flex flex-col items-center justify-center rounded-2xl py-16 text-center text-slate-500">
-              <PiggyBank className="mb-3 h-8 w-8 text-slate-300" />
-              <p className="text-sm font-medium text-slate-700">
+            <div className="surface-card flex flex-col items-center justify-center rounded-3xl py-16 text-center text-muted">
+              <PiggyBank className="mb-3 h-8 w-8 text-subtle" />
+              <p className="text-sm font-bold text-ink">
                 No savings pockets yet
               </p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-muted">
                 Create a goal to set aside money safely away from daily
                 spending.
               </p>
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
-              {goals.map((g) => {
+              {goals.map((g, idx) => {
                 const pct = Math.min(
                   100,
-                  Math.round((g.saved_amount / Math.max(1, g.target_amount)) * 100)
+                  Math.round(
+                    (g.saved_amount / Math.max(1, g.target_amount)) * 100
+                  )
                 );
                 return (
                   <div
                     key={g.id}
-                    className="surface-card flex flex-col justify-between rounded-2xl p-5"
+                    className="surface-card flex flex-col justify-between rounded-3xl p-5"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <h4 className="font-semibold text-slate-900">
-                            {g.title}
-                          </h4>
+                          <h4 className="font-bold text-ink">{g.title}</h4>
                           {g.deadline && (
-                            <p className="text-xs text-slate-400">
+                            <p className="mt-0.5 text-xs text-muted">
                               By {format(parseISO(g.deadline), "MMM d, yyyy")}
                             </p>
                           )}
@@ -339,14 +337,14 @@ export function WalletPocketsTab({
                           <button
                             type="button"
                             onClick={() => startEditGoal(g)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                            className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-ink"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(g)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                            className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -354,34 +352,36 @@ export function WalletPocketsTab({
                       </div>
 
                       <div className="mt-4 flex items-baseline justify-between">
-                        <span className="num font-mono text-xl font-semibold text-slate-900">
+                        <span className="num text-2xl font-extrabold tracking-tight text-ink">
                           {formatPeso(g.saved_amount, 0)}
                         </span>
-                        <span className="num text-xs text-slate-500">
+                        <span className="num text-xs font-semibold text-muted">
                           of {formatPeso(g.target_amount, 0)} ({pct}%)
                         </span>
                       </div>
 
-                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-elevated">
                         <div
                           style={{ width: `${pct}%` }}
-                          className="h-full rounded-full bg-brand-600 transition-all"
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            barAccents[idx % barAccents.length]
+                          }`}
                         />
                       </div>
                     </div>
 
-                    <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3">
+                    <div className="mt-4 flex items-center gap-2 border-t border-line pt-3.5">
                       <button
                         type="button"
                         onClick={() => quickAddToGoal(g, 100)}
-                        className="flex-1 rounded-lg border border-slate-200 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        className="flex-1 rounded-xl border border-line bg-elevated py-2 text-xs font-bold text-ink transition-colors hover:opacity-85"
                       >
                         +₱100
                       </button>
                       <button
                         type="button"
                         onClick={() => quickAddToGoal(g, 500)}
-                        className="flex-1 rounded-lg border border-slate-200 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        className="flex-1 rounded-xl border border-line bg-elevated py-2 text-xs font-bold text-ink transition-colors hover:opacity-85"
                       >
                         +₱500
                       </button>

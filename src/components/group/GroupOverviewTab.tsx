@@ -7,6 +7,7 @@ import {
   Pencil,
   Plus,
   Receipt,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -15,13 +16,16 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
 import { format, parseISO } from "date-fns";
-import { SegmentedControl, formatPeso } from "../ui";
+import { CircularProgressRing, SegmentedControl, formatPeso } from "../ui";
 import type {
   GroupMember,
   GroupStats,
@@ -29,7 +33,7 @@ import type {
   GroupTransaction,
 } from "../../types";
 
-const CHART_COLORS = ["#4F46E5", "#D97706", "#0F766E", "#7C3AED", "#E11D48"];
+const CHART_COLORS = ["#76E5A6", "#7C82F6", "#F4E878", "#F97316", "#38BDF8"];
 
 export function GroupOverviewTab({
   group,
@@ -71,7 +75,7 @@ export function GroupOverviewTab({
 
   const recentTransactions = transactions.slice(0, 5);
   const categoryBreakdown = stats?.categoryBreakdown || [];
-  const maxCategory = categoryBreakdown[0]?.amount || 1;
+  const donutData = categoryBreakdown.slice(0, 5);
 
   const startEditGoal = () => {
     setGoalInput(String(fundingGoal));
@@ -93,44 +97,54 @@ export function GroupOverviewTab({
 
   return (
     <div className="space-y-6">
-      {/* Indigo-Accented Group Treasury Hero */}
-      <section className="rounded-2xl bg-slate-950 p-6 text-white shadow-sm sm:p-8">
-        <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
-          <div className="space-y-5 lg:col-span-7">
+      {/* Top Hero Row: Cobalt/Tangerine Virtual Treasury Card + Goal Ring Module */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Shared Treasury Card (Inspired by Image 2's cobalt+tangerine card + Image 1's clean hierarchy) */}
+        <div className="relative overflow-hidden rounded-[28px] bg-brand-600 p-6 text-white shadow-lg sm:p-7 lg:col-span-7">
+          <div className="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full bg-tangerine/85" />
+          <div className="pointer-events-none absolute -bottom-20 right-16 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+
+          <div className="relative z-10 flex flex-col justify-between space-y-6">
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-medium text-indigo-300">
-                  Shared treasury balance
-                </p>
-                <span className="rounded-md bg-indigo-500/20 px-2 py-0.5 text-[11px] font-semibold capitalize text-indigo-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 backdrop-blur-sm">
+                    <Users className="h-4 w-4 text-white" />
+                  </span>
+                  <span className="text-xs font-bold text-indigo-100">
+                    Shared treasury balance
+                  </span>
+                </div>
+                <span className="rounded-full bg-[#141625]/30 px-3 py-1 text-[11px] font-bold capitalize text-white backdrop-blur-sm">
                   {group.role}
                 </span>
               </div>
-              <p className="num mt-1.5 font-mono text-4xl font-semibold tracking-tight text-white sm:text-5xl">
+
+              <p className="num mt-4 text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
                 {formatPeso(balance)}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-white/10 pt-5">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-white/15 pt-5">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+                <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-mint/20 text-mint">
                   <ArrowDownLeft className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="text-xs text-slate-400">Verified pool</p>
-                  <p className="num text-sm font-semibold text-white">
+                  <p className="text-[11px] text-indigo-100/80">Verified pool</p>
+                  <p className="num text-sm font-extrabold text-white">
                     {formatPeso(totalContributions)}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-500/15 text-rose-400">
+                <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-white/15 text-butter">
                   <ArrowUpRight className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="text-xs text-slate-400">Total expenses</p>
-                  <p className="num text-sm font-semibold text-white">
+                  <p className="text-[11px] text-indigo-100/80">Total spent</p>
+                  <p className="num text-sm font-extrabold text-white">
                     {formatPeso(totalExpenses)}
                   </p>
                 </div>
@@ -140,14 +154,14 @@ export function GroupOverviewTab({
                 <button
                   type="button"
                   onClick={onNavigateLedger}
-                  className="flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-1.5 text-left transition-colors hover:bg-amber-500/25"
+                  className="flex items-center gap-2 rounded-2xl bg-[#141625]/35 px-3.5 py-2 text-left backdrop-blur-sm transition-colors hover:bg-[#141625]/50"
                 >
-                  <Clock className="h-4 w-4 text-amber-400" />
+                  <Clock className="h-4 w-4 text-butter" />
                   <div>
-                    <p className="text-[11px] text-amber-300">
-                      {pendingCount} pending verification
+                    <p className="text-[11px] font-semibold text-butter">
+                      {pendingCount} pending review
                     </p>
-                    <p className="num text-xs font-semibold text-amber-200">
+                    <p className="num text-xs font-bold text-white">
                       {formatPeso(pendingContributions)}
                     </p>
                   </div>
@@ -155,101 +169,109 @@ export function GroupOverviewTab({
               )}
             </div>
           </div>
+        </div>
 
-          {/* Goal Progress Module */}
-          <div className="rounded-xl border border-white/10 bg-white/[0.04] p-5 lg:col-span-5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-slate-300">
-                Funding goal progress
-              </p>
-              {isTreasurer && !editingGoal && (
-                <button
-                  type="button"
-                  onClick={startEditGoal}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white"
-                >
-                  <Pencil className="h-3 w-3" />
-                  Edit goal
-                </button>
-              )}
-              {editingGoal && (
-                <button
-                  type="button"
-                  onClick={() => setEditingGoal(false)}
-                  className="rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-
-            {editingGoal ? (
-              <form
-                onSubmit={handleSaveGoal}
-                className="mt-3 flex items-center gap-2"
+        {/* Funding Goal Ring Card */}
+        <div className="flex flex-col justify-between rounded-[28px] bg-[#1C1E26] p-6 text-white shadow-lg ring-1 ring-white/10 lg:col-span-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-300">
+              Funding goal progress
+            </p>
+            {isTreasurer && !editingGoal && (
+              <button
+                type="button"
+                onClick={startEditGoal}
+                className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/20"
               >
-                <div className="relative flex-1">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
-                    ₱
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="100"
-                    value={goalInput}
-                    onChange={(e) => setGoalInput(e.target.value)}
-                    className="num w-full rounded-lg border border-white/20 bg-slate-900 py-2 pl-7 pr-3 text-sm text-white focus:border-indigo-400 focus:outline-none"
-                    autoFocus
-                    required
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={savingGoal}
-                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  Save
-                </button>
-              </form>
-            ) : (
-              <>
-                <div className="mt-2.5 flex items-baseline justify-between">
-                  <span className="num font-mono text-2xl font-semibold text-white">
-                    {progressPct}%
-                  </span>
-                  <span className="num text-xs text-slate-400">
-                    Target {formatPeso(fundingGoal, 0)}
-                  </span>
-                </div>
-                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    style={{ width: `${progressPct}%` }}
-                    className="h-full rounded-full bg-indigo-500 transition-all duration-700"
-                  />
-                </div>
-                <p className="mt-2.5 text-xs text-slate-400">
+                <Pencil className="h-3 w-3" />
+                Edit goal
+              </button>
+            )}
+            {editingGoal && (
+              <button
+                type="button"
+                onClick={() => setEditingGoal(false)}
+                className="rounded-full bg-white/10 p-1.5 text-slate-300 hover:bg-white/20"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {editingGoal ? (
+            <form
+              onSubmit={handleSaveGoal}
+              className="my-auto flex items-center gap-2 py-4"
+            >
+              <div className="relative flex-1">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                  ₱
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="100"
+                  value={goalInput}
+                  onChange={(e) => setGoalInput(e.target.value)}
+                  className="num w-full rounded-xl border border-white/20 bg-white/5 py-2.5 pl-8 pr-3 text-sm text-white focus:border-mint focus:outline-none"
+                  autoFocus
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingGoal}
+                className="inline-flex items-center gap-1 rounded-xl bg-mint px-3.5 py-2.5 text-xs font-bold text-[#0E1F16] hover:brightness-95 disabled:opacity-50"
+              >
+                <Check className="h-3.5 w-3.5" />
+                Save
+              </button>
+            </form>
+          ) : (
+            <div className="my-4 flex items-center gap-4">
+              <CircularProgressRing
+                percentage={progressPct}
+                size={68}
+                strokeWidth={6}
+                trackColor="rgba(255,255,255,0.12)"
+                progressColor="#76E5A6"
+              />
+              <div className="min-w-0">
+                <p className="text-xs text-slate-400">Target pool</p>
+                <p className="num mt-0.5 text-2xl font-extrabold tracking-tight text-white">
+                  {formatPeso(fundingGoal, 0)}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-400">
                   {remainingToGoal > 0
-                    ? `${formatPeso(remainingToGoal, 0)} remaining to reach target`
+                    ? `${formatPeso(remainingToGoal, 0)} remaining`
                     : fundingGoal > 0
                       ? "Funding goal reached"
                       : "No funding goal set"}
                 </p>
-              </>
-            )}
-          </div>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenNewTransaction}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-2xl bg-butter py-2.5 text-xs font-extrabold text-[#141625] transition-all hover:brightness-95 active:scale-[0.99]"
+          >
+            <Plus className="h-4 w-4" />
+            Record group transaction
+          </button>
         </div>
-      </section>
+      </div>
 
       {/* Charts Grid */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="surface-card rounded-2xl p-6">
+        <div className="surface-card rounded-3xl p-6">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">
+              <h3 className="text-base font-bold text-ink">
                 Member contributions
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 Verified pool breakdown across teammates
               </p>
             </div>
@@ -264,7 +286,7 @@ export function GroupOverviewTab({
           </div>
 
           {members.length === 0 ? (
-            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
+            <div className="flex h-64 items-center justify-center rounded-2xl border border-dashed border-line text-sm text-muted">
               Add team members to visualize contributions.
             </div>
           ) : (
@@ -280,39 +302,44 @@ export function GroupOverviewTab({
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#EEF2F6"
+                    stroke="var(--chart-grid)"
                   />
                   <XAxis
                     dataKey={memberView === "total" ? "name" : "date"}
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#64748B", fontSize: 12 }}
+                    tick={{ fill: "var(--chart-tick)", fontSize: 12 }}
                     dy={8}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#64748B", fontSize: 12 }}
+                    tick={{ fill: "var(--chart-tick)", fontSize: 12 }}
                     tickFormatter={(v) =>
                       `₱${v >= 1000 ? (v / 1000).toFixed(1) + "k" : v}`
                     }
                   />
                   <Tooltip
-                    cursor={{ fill: "#F8FAFC" }}
+                    cursor={{ fill: "rgba(124, 130, 246, 0.08)" }}
                     formatter={(v: any) => formatPeso(Number(v))}
                     contentStyle={{
-                      borderRadius: "12px",
-                      border: "1px solid #E2E8F0",
+                      borderRadius: "14px",
+                      border: "none",
+                      backgroundColor: "var(--chart-tooltip-bg)",
+                      color: "var(--chart-tooltip-text)",
+                      fontWeight: 700,
                       fontSize: "12px",
                     }}
+                    itemStyle={{ color: "var(--chart-tooltip-text)" }}
+                    labelStyle={{ color: "var(--chart-tooltip-text)", opacity: 0.7 }}
                   />
                   {memberView === "total" ? (
                     <Bar
                       dataKey="total_contribution"
                       name="Contributed"
-                      fill="#4F46E5"
-                      radius={[6, 6, 0, 0]}
-                      barSize={30}
+                      fill="#76E5A6"
+                      radius={[10, 10, 4, 4]}
+                      barSize={28}
                     />
                   ) : (
                     members.map((m, idx) => (
@@ -323,10 +350,10 @@ export function GroupOverviewTab({
                         fill={CHART_COLORS[idx % CHART_COLORS.length]}
                         radius={
                           idx === members.length - 1
-                            ? [6, 6, 0, 0]
+                            ? [10, 10, 0, 0]
                             : [0, 0, 0, 0]
                         }
-                        barSize={30}
+                        barSize={28}
                       />
                     ))
                   )}
@@ -336,13 +363,13 @@ export function GroupOverviewTab({
           )}
         </div>
 
-        <div className="surface-card rounded-2xl p-6">
+        <div className="surface-card rounded-3xl p-6">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">
+              <h3 className="text-base font-bold text-ink">
                 Contribution trend
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 Verified project inflow over time
               </p>
             </div>
@@ -358,7 +385,7 @@ export function GroupOverviewTab({
           </div>
 
           {totalContributions === 0 ? (
-            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
+            <div className="flex h-64 items-center justify-center rounded-2xl border border-dashed border-line text-sm text-muted">
               Verified contributions will chart here.
             </div>
           ) : (
@@ -381,22 +408,14 @@ export function GroupOverviewTab({
                       x2="0"
                       y2="1"
                     >
-                      <stop
-                        offset="5%"
-                        stopColor="#4F46E5"
-                        stopOpacity={0.2}
-                      />
-                      <stop
-                        offset="95%"
-                        stopColor="#4F46E5"
-                        stopOpacity={0}
-                      />
+                      <stop offset="5%" stopColor="#7C82F6" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#7C82F6" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
-                    stroke="#EEF2F6"
+                    stroke="var(--chart-grid)"
                   />
                   <XAxis
                     dataKey={
@@ -408,13 +427,13 @@ export function GroupOverviewTab({
                     }
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#64748B", fontSize: 12 }}
+                    tick={{ fill: "var(--chart-tick)", fontSize: 12 }}
                     dy={8}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#64748B", fontSize: 12 }}
+                    tick={{ fill: "var(--chart-tick)", fontSize: 12 }}
                     tickFormatter={(v) =>
                       `₱${v >= 1000 ? (v / 1000).toFixed(1) + "k" : v}`
                     }
@@ -422,18 +441,24 @@ export function GroupOverviewTab({
                   <Tooltip
                     formatter={(v: any) => formatPeso(Number(v))}
                     contentStyle={{
-                      borderRadius: "12px",
-                      border: "1px solid #E2E8F0",
+                      borderRadius: "14px",
+                      border: "none",
+                      backgroundColor: "var(--chart-tooltip-bg)",
+                      color: "var(--chart-tooltip-text)",
+                      fontWeight: 700,
                       fontSize: "12px",
                     }}
+                    itemStyle={{ color: "var(--chart-tooltip-text)" }}
+                    labelStyle={{ color: "var(--chart-tooltip-text)", opacity: 0.7 }}
                   />
                   <Area
                     type="monotone"
                     dataKey="amount"
                     name="Contributions"
-                    stroke="#4F46E5"
-                    strokeWidth={2.5}
+                    stroke="#7C82F6"
+                    strokeWidth={3}
                     fill="url(#groupInflowFill)"
+                    activeDot={{ r: 6, fill: "#F97316", stroke: "#1C1E26", strokeWidth: 2 }}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -442,15 +467,13 @@ export function GroupOverviewTab({
         </div>
       </div>
 
-      {/* Recent Activity & Category Breakdown */}
+      {/* Recent Activity & Category Donut */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="surface-card rounded-2xl p-6 lg:col-span-7">
+        <div className="surface-card rounded-3xl p-5 sm:p-6 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">
-                Recent activity
-              </h3>
-              <p className="text-xs text-slate-500">
+              <h3 className="text-base font-bold text-ink">Recent activity</h3>
+              <p className="text-xs text-muted">
                 Latest contributions and project expenses
               </p>
             </div>
@@ -458,44 +481,42 @@ export function GroupOverviewTab({
               <button
                 type="button"
                 onClick={onNavigateLedger}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                className="rounded-full bg-elevated px-3.5 py-1.5 text-xs font-bold text-ink hover:opacity-85"
               >
-                View full ledger
+                Full ledger
               </button>
             )}
           </div>
 
           {recentTransactions.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-12 text-center">
-              <Receipt className="mb-3 h-8 w-8 text-slate-300" />
-              <p className="text-sm font-medium text-slate-700">
-                No transactions yet
-              </p>
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line py-12 text-center">
+              <Receipt className="mb-3 h-8 w-8 text-subtle" />
+              <p className="text-sm font-bold text-ink">No transactions yet</p>
               <button
                 type="button"
                 onClick={onOpenNewTransaction}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-2xl bg-brand-600 px-4 py-2 text-xs font-bold text-white hover:bg-brand-700"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Record transaction
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="space-y-2">
               {recentTransactions.map((t) => (
                 <div
                   key={t.id}
                   onClick={() => onEditTransaction(t)}
-                  className="-mx-2 flex cursor-pointer items-center justify-between gap-4 rounded-xl px-2 py-3.5 transition-colors hover:bg-slate-50/70"
+                  className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-elevated/55 px-3.5 py-3 transition-colors hover:bg-elevated"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
                         t.status === "pending"
-                          ? "bg-amber-50 text-amber-700"
+                          ? "bg-tangerine/20 text-tangerine"
                           : t.type === "contribution"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-rose-50 text-rose-700"
+                            ? "bg-mint/20 text-emerald-500"
+                            : "bg-rose-500/15 text-rose-500"
                       }`}
                     >
                       {t.status === "pending" ? (
@@ -508,26 +529,28 @@ export function GroupOverviewTab({
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-medium text-slate-900">
+                        <p className="truncate text-sm font-bold text-ink">
                           {t.description || t.category}
                         </p>
                         {t.status === "pending" && (
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                          <span className="rounded-full bg-tangerine/20 px-2 py-0.5 text-[10px] font-bold text-tangerine">
                             Pending
                           </span>
                         )}
                       </div>
-                      <p className="truncate text-xs text-slate-500">
+                      <p className="truncate text-xs text-muted">
                         {format(parseISO(t.date), "MMM d, yyyy")}
-                        {t.member_name ? ` · ${t.member_name}` : ` · ${t.category}`}
+                        {t.member_name
+                          ? ` · ${t.member_name}`
+                          : ` · ${t.category}`}
                       </p>
                     </div>
                   </div>
                   <span
-                    className={`num shrink-0 text-sm font-semibold ${
+                    className={`num shrink-0 text-sm font-extrabold ${
                       t.type === "contribution"
-                        ? "text-emerald-700"
-                        : "text-slate-900"
+                        ? "text-emerald-500"
+                        : "text-ink"
                     }`}
                   >
                     {t.type === "contribution" ? "+" : "-"}
@@ -539,54 +562,98 @@ export function GroupOverviewTab({
           )}
         </div>
 
-        <div className="surface-card rounded-2xl p-6 lg:col-span-5">
-          <div className="mb-4">
-            <h3 className="text-base font-semibold text-slate-900">
+        {/* Category Donut */}
+        <div className="surface-card flex flex-col justify-between rounded-3xl p-5 sm:p-6 lg:col-span-5">
+          <div className="mb-2">
+            <h3 className="text-base font-bold text-ink">
               Spending by category
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted">
               Where project funds have been spent
             </p>
           </div>
 
-          {categoryBreakdown.length === 0 ? (
-            <div className="flex h-48 items-center justify-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
+          {donutData.length === 0 ? (
+            <div className="flex h-52 items-center justify-center rounded-2xl border border-dashed border-line text-sm text-muted">
               No expenses logged yet.
             </div>
           ) : (
-            <div className="space-y-4">
-              {categoryBreakdown.map((item) => {
-                const share =
-                  totalExpenses > 0
-                    ? Math.round((item.amount / totalExpenses) * 100)
-                    : 0;
-                const width = Math.max(
-                  6,
-                  Math.round((item.amount / maxCategory) * 100)
-                );
-                return (
-                  <div key={item.category} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="truncate font-medium text-slate-700">
+            <>
+              <div className="relative mx-auto my-2 h-44 w-full max-w-[200px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={donutData}
+                      dataKey="amount"
+                      nameKey="category"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={56}
+                      outerRadius={76}
+                      paddingAngle={4}
+                      cornerRadius={8}
+                      stroke="none"
+                    >
+                      {donutData.map((entry, idx) => (
+                        <Cell
+                          key={entry.category}
+                          fill={CHART_COLORS[idx % CHART_COLORS.length]}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(v: any) => formatPeso(Number(v))}
+                      contentStyle={{
+                        borderRadius: "12px",
+                        border: "none",
+                        backgroundColor: "var(--chart-tooltip-bg)",
+                        color: "var(--chart-tooltip-text)",
+                        fontWeight: 700,
+                        fontSize: "12px",
+                      }}
+                      itemStyle={{ color: "var(--chart-tooltip-text)" }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="text-[11px] font-medium text-muted">
+                    Expenses
+                  </span>
+                  <span className="num text-base font-extrabold text-ink">
+                    {formatPeso(totalExpenses, 0)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-3 border-t border-line pt-4">
+                {donutData.slice(0, 3).map((item, idx) => {
+                  const share =
+                    totalExpenses > 0
+                      ? Math.round((item.amount / totalExpenses) * 100)
+                      : 0;
+                  const color = CHART_COLORS[idx % CHART_COLORS.length];
+                  return (
+                    <div key={item.category} className="min-w-0">
+                      <p className="truncate text-[11px] font-medium text-muted">
                         {item.category}
-                      </span>
-                      <span className="num shrink-0 font-semibold text-slate-900">
-                        {formatPeso(item.amount, 0)}{" "}
-                        <span className="text-xs font-normal text-slate-400">
-                          ({share}%)
-                        </span>
-                      </span>
+                      </p>
+                      <p className="num mt-0.5 text-base font-extrabold text-ink">
+                        {share}%
+                      </p>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                        <div
+                          style={{
+                            width: `${Math.max(8, share)}%`,
+                            backgroundColor: color,
+                          }}
+                          className="h-full rounded-full"
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        style={{ width: `${width}%` }}
-                        className="h-full rounded-full bg-indigo-600"
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       </div>

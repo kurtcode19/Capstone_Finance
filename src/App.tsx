@@ -7,10 +7,12 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  Moon,
   PiggyBank,
   Plus,
   Receipt,
   Settings,
+  Sun,
   Users,
   Wallet,
   X,
@@ -132,10 +134,31 @@ export default function App() {
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [mobileSwitcherOpen, setMobileSwitcherOpen] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    const attr = document.documentElement.getAttribute("data-theme");
+    return attr === "light" ? "light" : "dark";
+  });
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error";
   } | null>(null);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try {
+        localStorage.setItem("capstone-theme", next);
+      } catch {
+        // ignore storage error
+      }
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute("content", next === "dark" ? "#121318" : "#F4F6FB");
+      }
+      return next;
+    });
+  }, []);
 
   const navigate = useCallback((next: RouteState) => {
     setRoute(next);
@@ -434,8 +457,10 @@ export default function App() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 16 }}
           transition={{ duration: 0.16 }}
-          className={`fixed bottom-24 right-5 z-[100] rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-lg lg:bottom-6 ${
-            toast.type === "success" ? "bg-slate-900" : "bg-red-600"
+          className={`fixed bottom-28 right-5 z-[100] rounded-2xl px-4 py-2.5 text-sm font-semibold shadow-xl lg:bottom-6 ${
+            toast.type === "success"
+              ? "bg-ink text-canvas"
+              : "bg-rose-600 text-white"
           }`}
         >
           {toast.message}
@@ -515,51 +540,72 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
-      {/* Desktop Sidebar (240px fixed) */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-white lg:flex">
-        <div className="flex h-16 items-center gap-2.5 border-b border-line px-5">
-          <div
-            className={`flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors ${
-              isPersonal ? "bg-brand-600" : "bg-indigo-600"
-            }`}
-          >
-            <Wallet className="h-4 w-4" />
+      {/* Desktop Sidebar (256px fixed) */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
+        <div className="flex h-16 items-center justify-between border-b border-line px-5">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+                isPersonal
+                  ? "bg-mint text-[#0E1F16]"
+                  : "bg-brand-600 text-white"
+              }`}
+            >
+              <Wallet className="h-4 w-4" />
+            </div>
+            <span className="text-sm font-bold tracking-tight text-ink">
+              Capstone Finance
+            </span>
           </div>
-          <span className="text-sm font-semibold tracking-tight text-slate-900">
-            Capstone Finance
-          </span>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label="Toggle color theme"
+            className="flex h-8 w-8 items-center justify-center rounded-xl bg-elevated text-muted transition-colors hover:text-ink"
+          >
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4 text-butter" />
+            ) : (
+              <Moon className="h-4 w-4 text-brand-600" />
+            )}
+          </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-5">
+        <div className="flex-1 space-y-6 overflow-y-auto p-3.5">
           {/* Personal Section */}
           <div>
-            <p className="mb-1.5 px-2.5 text-[11px] font-semibold text-slate-400">
+            <p className="mb-2 px-2.5 text-xs font-semibold text-subtle">
               Personal
             </p>
             <button
               type="button"
               onClick={() => navigate({ scope: "personal", tab: "overview" })}
-              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+              className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-all ${
                 isPersonal
-                  ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200/70"
-                  : "text-slate-700 hover:bg-slate-50"
+                  ? "bg-elevated text-ink ring-1 ring-line"
+                  : "text-muted hover:bg-elevated/60 hover:text-ink"
               }`}
             >
               <span className="flex items-center gap-2.5">
-                <Wallet
-                  className={`h-4 w-4 ${
-                    isPersonal ? "text-brand-600" : "text-slate-400"
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+                    isPersonal
+                      ? "bg-mint/15 text-mint"
+                      : "bg-elevated text-subtle"
                   }`}
-                />
+                >
+                  <Wallet className="h-3.5 w-3.5" />
+                </span>
                 My Wallet
               </span>
-              <span className="num rounded-md bg-white px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+              <span className="num rounded-full bg-mint/15 px-2 py-0.5 text-[11px] font-bold text-emerald-500">
                 {formatPeso(walletSummary?.dailySafeToSpend || 0, 0)}/d
               </span>
             </button>
 
             {isPersonal && (
-              <div className="mt-1.5 space-y-0.5 pl-3">
+              <div className="mt-2 space-y-1 pl-2">
                 {personalTabs.map((t) => {
                   const active = route.tab === t.id;
                   return (
@@ -567,15 +613,13 @@ export default function App() {
                       key={t.id}
                       type="button"
                       onClick={() => navigate({ scope: "personal", tab: t.id })}
-                      className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                      className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
                         active
-                          ? "bg-slate-100 text-slate-950"
-                          : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                          ? "bg-brand-600 text-white shadow-sm"
+                          : "text-muted hover:bg-elevated hover:text-ink"
                       }`}
                     >
-                      <span
-                        className={active ? "text-brand-600" : "text-slate-400"}
-                      >
+                      <span className={active ? "text-white" : "text-subtle"}>
                         {t.icon}
                       </span>
                       {t.label}
@@ -588,21 +632,21 @@ export default function App() {
 
           {/* Group Projects Section */}
           <div>
-            <div className="mb-1.5 flex items-center justify-between px-2.5">
-              <p className="text-[11px] font-semibold text-slate-400">
+            <div className="mb-2 flex items-center justify-between px-2.5">
+              <p className="text-xs font-semibold text-subtle">
                 Group projects
               </p>
               <button
                 type="button"
                 onClick={() => setGroupModalOpen(true)}
                 title="Create or join group"
-                className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600"
+                className="flex h-6 w-6 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink"
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               {groups.map((g, idx) => {
                 const isActiveGroup =
                   route.scope === "group" && route.groupId === g.id;
@@ -617,29 +661,29 @@ export default function App() {
                           tab: "overview",
                         })
                       }
-                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                      className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-all ${
                         isActiveGroup
-                          ? "bg-indigo-50 text-indigo-950 ring-1 ring-indigo-200/70"
-                          : "text-slate-700 hover:bg-slate-50"
+                          ? "bg-elevated text-ink ring-1 ring-line"
+                          : "text-muted hover:bg-elevated/60 hover:text-ink"
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
                         <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                             GROUP_DOT_COLORS[idx % GROUP_DOT_COLORS.length]
                           }`}
                         />
                         <span className="truncate">{g.name}</span>
                       </span>
                       {g.pending_count > 0 && g.role === "treasurer" && (
-                        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                        <span className="rounded-full bg-tangerine/20 px-2 py-0.5 text-[10px] font-bold text-tangerine">
                           {g.pending_count}
                         </span>
                       )}
                     </button>
 
                     {isActiveGroup && (
-                      <div className="mt-1 space-y-0.5 pl-3">
+                      <div className="mt-1.5 space-y-1 pl-2">
                         {groupTabs.map((t) => {
                           const active = route.tab === t.id;
                           return (
@@ -653,15 +697,15 @@ export default function App() {
                                   tab: t.id,
                                 })
                               }
-                              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
                                 active
-                                  ? "bg-slate-100 text-slate-950"
-                                  : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                                  ? "bg-brand-600 text-white shadow-sm"
+                                  : "text-muted hover:bg-elevated hover:text-ink"
                               }`}
                             >
                               <span
                                 className={
-                                  active ? "text-indigo-600" : "text-slate-400"
+                                  active ? "text-white" : "text-subtle"
                                 }
                               >
                                 {t.icon}
@@ -679,31 +723,31 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setGroupModalOpen(true)}
-                className="mt-1 flex w-full items-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-2 text-xs font-medium text-slate-500 transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-700"
+                className="mt-1 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-line px-3 py-2.5 text-xs font-semibold text-muted transition-colors hover:border-periwinkle hover:bg-elevated hover:text-ink"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Create / Join group
+                Create or join group
               </button>
             </div>
           </div>
         </div>
 
         {/* Footer: Profile & Allowance Settings + Logout */}
-        <div className="border-t border-line p-3">
-          <div className="flex items-center justify-between gap-2 rounded-xl px-2 py-1.5">
+        <div className="border-t border-line p-3.5">
+          <div className="flex items-center justify-between gap-2 rounded-2xl bg-elevated/70 p-2">
             <button
               type="button"
               onClick={() => setProfileModalOpen(true)}
-              className="flex min-w-0 flex-1 items-center gap-2 text-left hover:opacity-80"
+              className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition-opacity hover:opacity-85"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-butter text-xs font-extrabold text-[#141625]">
                 {user.name.charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-slate-900">
+                <p className="truncate text-xs font-bold text-ink">
                   {user.name}
                 </p>
-                <p className="truncate text-[11px] text-slate-400">
+                <p className="truncate text-[11px] text-muted">
                   Allowance settings
                 </p>
               </div>
@@ -712,7 +756,7 @@ export default function App() {
               type="button"
               onClick={() => setProfileModalOpen(true)}
               title="Profile & allowance settings"
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-xl p-1.5 text-muted transition-colors hover:bg-surface hover:text-ink"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -720,7 +764,7 @@ export default function App() {
               type="button"
               onClick={handleLogout}
               title="Sign out"
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+              className="rounded-xl p-1.5 text-muted transition-colors hover:bg-rose-500/15 hover:text-rose-500"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -729,41 +773,45 @@ export default function App() {
       </aside>
 
       {/* Main Content Shell */}
-      <div className="lg:pl-60">
+      <div className="lg:pl-64">
         {/* Top Header */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-line bg-white/90 px-4 backdrop-blur-md sm:px-8">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-line bg-canvas/85 px-4 backdrop-blur-xl sm:px-8">
           <div className="flex items-center gap-3">
             {/* Mobile Workspace Switcher Pill */}
             <button
               type="button"
               onClick={() => setMobileSwitcherOpen(true)}
-              className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold lg:hidden ${
-                isPersonal
-                  ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200"
-                  : "bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200"
-              }`}
+              className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-2 text-xs font-bold text-ink shadow-xs lg:hidden"
             >
-              {isPersonal ? (
-                <Wallet className="h-3.5 w-3.5 text-brand-600" />
-              ) : (
-                <Users className="h-3.5 w-3.5 text-indigo-600" />
-              )}
+              <span
+                className={`flex h-5 w-5 items-center justify-center rounded-full ${
+                  isPersonal
+                    ? "bg-mint text-[#0E1F16]"
+                    : "bg-brand-600 text-white"
+                }`}
+              >
+                {isPersonal ? (
+                  <Wallet className="h-3 w-3" />
+                ) : (
+                  <Users className="h-3 w-3" />
+                )}
+              </span>
               <span className="max-w-[140px] truncate">
                 {isPersonal ? "My Wallet" : activeGroup?.name || "Group"}
               </span>
-              <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+              <ChevronDown className="h-3.5 w-3.5 text-muted" />
             </button>
 
             {/* Desktop Context Title */}
             <div className="hidden lg:block">
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-semibold tracking-tight text-slate-900">
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-base font-bold tracking-tight text-ink">
                   {isPersonal
-                    ? `My Wallet · ${personalTabs.find((t) => t.id === route.tab)?.label}`
-                    : `${activeGroup?.name || "Group"} · ${groupTabs.find((t) => t.id === route.tab)?.label}`}
+                    ? personalTabs.find((t) => t.id === route.tab)?.label
+                    : `${activeGroup?.name || "Group"} — ${groupTabs.find((t) => t.id === route.tab)?.label}`}
                 </h1>
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 {isPersonal
                   ? "Private allowance, daily safe-to-spend, and savings pockets"
                   : "Shared project treasury, ledger, and bill of materials"}
@@ -774,16 +822,25 @@ export default function App() {
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-muted transition-colors hover:text-ink lg:hidden"
+            >
+              {theme === "dark" ? (
+                <Sun className="h-4 w-4 text-butter" />
+              ) : (
+                <Moon className="h-4 w-4 text-brand-600" />
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => openQuickAdd()}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white transition-colors sm:px-4 sm:text-sm ${
-                isPersonal
-                  ? "bg-brand-600 hover:bg-brand-700"
-                  : "bg-indigo-600 hover:bg-indigo-700"
-              }`}
+              className="hidden items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-700 active:scale-[0.98] sm:inline-flex sm:text-sm"
             >
               <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Record</span>
-              <kbd className="ml-1 hidden rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white md:inline">
+              <span>Record</span>
+              <kbd className="ml-1 hidden rounded-md bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white md:inline">
                 N
               </kbd>
             </button>
@@ -792,21 +849,23 @@ export default function App() {
               type="button"
               onClick={() => setProfileModalOpen(true)}
               aria-label="Settings"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 lg:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-muted transition-colors hover:text-ink lg:hidden"
             >
               <Settings className="h-4 w-4" />
             </button>
           </div>
         </header>
 
-        <main className="mx-auto max-w-6xl px-4 py-6 pb-28 sm:px-8 lg:pb-10">
+        <main className="mx-auto max-w-6xl px-4 py-5 pb-32 sm:px-8 sm:py-6 lg:pb-12">
           {route.scope === "personal" && (
             <>
               {route.tab === "overview" && (
                 <WalletOverviewTab
+                  userName={user.name}
                   summary={walletSummary}
                   obligations={obligations}
                   transactions={walletTx}
+                  onOpenQuickAdd={() => openQuickAdd()}
                   onPayGroup={openPayGroup}
                   onLogAllowance={() => handleQuickAllowance("cash")}
                   onOpenSettings={() => setProfileModalOpen(true)}
@@ -1021,9 +1080,9 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Bottom Tab Bar + Central Floating Quick-Add FAB */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 backdrop-blur-md lg:hidden">
-        <div className="grid grid-cols-5 items-center">
+      {/* Mobile Floating Pill Bottom Navigation Dock (Inspired by Image 1) */}
+      <nav className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 lg:hidden">
+        <div className="mobile-pill-dock pointer-events-auto flex w-full max-w-sm items-center justify-between rounded-[28px] border border-white/10 px-3 py-2">
           {(isPersonal ? personalTabs.slice(0, 2) : groupTabs.slice(0, 2)).map(
             (item) => {
               const active = route.tab === item.id;
@@ -1043,32 +1102,40 @@ export default function App() {
                           tab: item.id as GroupTab,
                         })
                   }
-                  className={`flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium ${
-                    active
-                      ? isPersonal
-                        ? "text-brand-700"
-                        : "text-indigo-700"
-                      : "text-slate-500"
+                  className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-1.5 text-[10px] font-semibold transition-all ${
+                    active ? "text-white" : "text-slate-400 hover:text-slate-200"
                   }`}
                 >
-                  {item.icon}
+                  <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
+                      active
+                        ? isPersonal
+                          ? "bg-mint text-[#0E1F16]"
+                          : "bg-periwinkle text-white"
+                        : ""
+                    }`}
+                  >
+                    {item.icon}
+                  </span>
                   <span>{item.label}</span>
                 </button>
               );
             }
           )}
 
-          {/* Central Floating FAB */}
-          <div className="flex justify-center">
+          {/* Center Tactile Quick-Add Button */}
+          <div className="px-1">
             <button
               type="button"
               onClick={() => openQuickAdd()}
               aria-label="Quick add transaction"
-              className={`-mt-6 flex h-12 w-12 items-center justify-center rounded-full text-white shadow-lg transition-transform active:scale-95 ${
-                isPersonal ? "bg-brand-600" : "bg-indigo-600"
+              className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg transition-transform active:scale-95 ${
+                isPersonal
+                  ? "bg-butter text-[#141625]"
+                  : "bg-brand-600 text-white"
               }`}
             >
-              <Plus className="h-5 w-5" />
+              <Plus className="h-5 w-5 stroke-[2.5]" />
             </button>
           </div>
 
@@ -1091,15 +1158,21 @@ export default function App() {
                           tab: item.id as GroupTab,
                         })
                   }
-                  className={`flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium ${
-                    active
-                      ? isPersonal
-                        ? "text-brand-700"
-                        : "text-indigo-700"
-                      : "text-slate-500"
+                  className={`flex flex-1 flex-col items-center gap-1 rounded-2xl py-1.5 text-[10px] font-semibold transition-all ${
+                    active ? "text-white" : "text-slate-400 hover:text-slate-200"
                   }`}
                 >
-                  {item.icon}
+                  <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
+                      active
+                        ? isPersonal
+                          ? "bg-mint text-[#0E1F16]"
+                          : "bg-periwinkle text-white"
+                        : ""
+                    }`}
+                  >
+                    {item.icon}
+                  </span>
                   <span>{item.label}</span>
                 </button>
               );
@@ -1117,23 +1190,24 @@ export default function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setMobileSwitcherOpen(false)}
-              className="fixed inset-0 bg-slate-950/40"
+              className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
             />
             <motion.div
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ duration: 0.2 }}
-              className="relative z-10 w-full rounded-t-3xl bg-white p-5 pb-8 shadow-2xl"
+              className="surface-card relative z-10 w-full rounded-t-[28px] p-5 pb-8 shadow-2xl"
             >
+              <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" />
               <div className="mb-4 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 className="text-sm font-bold text-ink">
                   Switch workspace
                 </h3>
                 <button
                   type="button"
                   onClick={() => setMobileSwitcherOpen(false)}
-                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-elevated text-muted"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1146,17 +1220,19 @@ export default function App() {
                     navigate({ scope: "personal", tab: "overview" });
                     setMobileSwitcherOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-medium ${
+                  className={`flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-sm font-semibold ${
                     isPersonal
-                      ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200"
-                      : "bg-slate-50 text-slate-800"
+                      ? "bg-elevated text-ink ring-1 ring-mint/60"
+                      : "bg-elevated/50 text-muted"
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Wallet className="h-4 w-4 text-brand-600" />
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-mint/20 text-emerald-500">
+                      <Wallet className="h-4 w-4" />
+                    </span>
                     My Wallet (Personal)
                   </span>
-                  <span className="num text-xs font-semibold text-emerald-700">
+                  <span className="num text-xs font-bold text-emerald-500">
                     {formatPeso(walletSummary?.dailySafeToSpend || 0, 0)}/d
                   </span>
                 </button>
@@ -1173,10 +1249,10 @@ export default function App() {
                       });
                       setMobileSwitcherOpen(false);
                     }}
-                    className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-medium ${
+                    className={`flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-sm font-semibold ${
                       route.scope === "group" && route.groupId === g.id
-                        ? "bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200"
-                        : "bg-slate-50 text-slate-800"
+                        ? "bg-elevated text-ink ring-1 ring-periwinkle/60"
+                        : "bg-elevated/50 text-muted"
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
@@ -1187,7 +1263,7 @@ export default function App() {
                       />
                       {g.name}
                     </span>
-                    <span className="num text-xs text-slate-500">
+                    <span className="num text-xs text-muted">
                       {formatPeso(g.balance, 0)}
                     </span>
                   </button>
@@ -1199,7 +1275,7 @@ export default function App() {
                     setMobileSwitcherOpen(false);
                     setGroupModalOpen(true);
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 py-3 text-xs font-semibold text-indigo-700"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-line py-3 text-xs font-bold text-periwinkle"
                 >
                   <Plus className="h-4 w-4" />
                   Create or join a group
@@ -1211,7 +1287,7 @@ export default function App() {
                     setMobileSwitcherOpen(false);
                     handleLogout();
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium text-red-600"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-semibold text-rose-500"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Sign out

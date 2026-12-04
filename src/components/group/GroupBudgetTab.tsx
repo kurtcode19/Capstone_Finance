@@ -40,7 +40,6 @@ export function GroupBudgetTab({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Upgraded Buy Modal state (actualPrice + category for shipping/discounts)
   const [purchaseTarget, setPurchaseTarget] = useState<ProjectedExpense | null>(
     null
   );
@@ -134,34 +133,34 @@ export function GroupBudgetTab({
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="surface-card rounded-2xl p-5">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="surface-card rounded-3xl p-5">
+          <p className="text-xs font-semibold text-muted">
             Available group cash
           </p>
-          <p className="num mt-1 font-mono text-xl font-semibold text-slate-900">
+          <p className="num mt-1.5 text-2xl font-extrabold tracking-tight text-ink">
             {formatPeso(currentBalance)}
           </p>
         </div>
-        <div className="surface-card rounded-2xl p-5">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="surface-card rounded-3xl p-5">
+          <p className="text-xs font-semibold text-muted">
             Remaining planned BOM
           </p>
-          <p className="num mt-1 font-mono text-xl font-semibold text-slate-900">
+          <p className="num mt-1.5 text-2xl font-extrabold tracking-tight text-ink">
             {formatPeso(plannedTotal)}
           </p>
           {purchasedTotal > 0 && (
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-muted">
               {formatPeso(purchasedTotal, 0)} already purchased
             </p>
           )}
         </div>
-        <div className="surface-card rounded-2xl p-5">
-          <p className="text-xs font-medium text-slate-500">
+        <div className="surface-card rounded-3xl p-5">
+          <p className="text-xs font-semibold text-muted">
             {surplusOrGap >= 0 ? "Projected surplus" : "Funding gap"}
           </p>
           <p
-            className={`num mt-1 font-mono text-xl font-semibold ${
-              surplusOrGap >= 0 ? "text-emerald-700" : "text-red-600"
+            className={`num mt-1.5 text-2xl font-extrabold tracking-tight ${
+              surplusOrGap >= 0 ? "text-emerald-500" : "text-rose-500"
             }`}
           >
             {surplusOrGap >= 0 ? "+" : "-"}
@@ -171,28 +170,28 @@ export function GroupBudgetTab({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="surface-card h-fit rounded-2xl p-6 lg:col-span-4">
+        <div className="surface-card h-fit rounded-3xl p-5 sm:p-6 lg:col-span-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold text-slate-900">
+            <h3 className="text-base font-bold text-ink">
               {editingId !== null ? "Edit component" : "Add component"}
             </h3>
             {editingId !== null && (
               <button
                 type="button"
                 onClick={resetForm}
-                className="text-xs font-medium text-slate-500 hover:text-slate-800"
+                className="text-xs font-semibold text-muted hover:text-ink"
               >
                 Cancel
               </button>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-muted">
             Plan hardware parts, quantities, and supplier links.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-600">
+              <label className="text-xs font-semibold text-muted">
                 Component name
               </label>
               <input
@@ -207,11 +206,11 @@ export function GroupBudgetTab({
 
             <div className="grid grid-cols-3 gap-3">
               <div className="col-span-2 space-y-1.5">
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-semibold text-muted">
                   Unit price
                 </label>
                 <div className="relative">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-subtle">
                     ₱
                   </span>
                   <input
@@ -227,7 +226,7 @@ export function GroupBudgetTab({
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-600">Qty</label>
+                <label className="text-xs font-semibold text-muted">Qty</label>
                 <input
                   type="number"
                   min="1"
@@ -241,7 +240,7 @@ export function GroupBudgetTab({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-600">
+              <label className="text-xs font-semibold text-muted">
                 Reference link (optional)
               </label>
               <input
@@ -254,9 +253,9 @@ export function GroupBudgetTab({
             </div>
 
             {previewSubtotal > 0 && (
-              <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs">
-                <span className="text-slate-500">Estimated subtotal</span>
-                <span className="num font-semibold text-slate-900">
+              <div className="flex items-center justify-between rounded-2xl bg-elevated px-4 py-3 text-xs">
+                <span className="text-muted">Estimated subtotal</span>
+                <span className="num font-extrabold text-ink">
                   {formatPeso(previewSubtotal)}
                 </span>
               </div>
@@ -265,7 +264,7 @@ export function GroupBudgetTab({
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand-600 py-2.5 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               {submitting
@@ -277,126 +276,194 @@ export function GroupBudgetTab({
           </form>
         </div>
 
-        <div className="surface-card rounded-2xl p-6 lg:col-span-8">
+        <div className="surface-card rounded-3xl p-5 sm:p-6 lg:col-span-8">
           <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-base font-semibold text-slate-900">
-              Bill of materials
-            </h3>
-            <span className="text-xs font-medium text-slate-500">
+            <h3 className="text-base font-bold text-ink">Bill of materials</h3>
+            <span className="rounded-full bg-elevated px-3 py-1 text-xs font-semibold text-muted">
               {expenses.filter((e) => !e.purchased).length} planned ·{" "}
               {expenses.filter((e) => e.purchased).length} purchased
             </span>
           </div>
 
           {expenses.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-16 text-center text-slate-500">
-              <Package className="mb-3 h-8 w-8 text-slate-300" />
-              <p className="text-sm font-medium text-slate-700">
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line py-16 text-center text-muted">
+              <Package className="mb-3 h-8 w-8 text-subtle" />
+              <p className="text-sm font-bold text-ink">
                 No components planned yet
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
-                    <th className="pb-3 pr-4">Component</th>
-                    <th className="pb-3 pr-4 text-right">Qty</th>
-                    <th className="pb-3 pr-4 text-right">Subtotal</th>
-                    <th className="pb-3 pl-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {expenses.map((exp) => {
-                    const qty = exp.quantity || 1;
-                    const subtotal = exp.price * qty;
-                    return (
-                      <tr
-                        key={exp.id}
-                        className={`transition-colors hover:bg-slate-50/70 ${
-                          exp.purchased ? "opacity-60" : ""
-                        }`}
-                      >
-                        <td className="py-3.5 pr-4">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={`font-medium text-slate-900 ${
-                                exp.purchased ? "line-through" : ""
-                              }`}
-                            >
-                              {exp.name}
-                            </span>
-                            {exp.purchased && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                                <CheckCircle2 className="h-3 w-3" />
-                                Purchased
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-0.5 flex items-center gap-3 text-xs text-slate-400">
-                            <span className="num">
-                              {formatPeso(exp.price)} each
-                            </span>
-                            {exp.link &&
-                              (exp.link.startsWith("http://") ||
-                                exp.link.startsWith("https://")) && (
-                                <a
-                                  href={exp.link}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-700"
-                                >
-                                  <ExternalLink className="h-3 w-3" />
-                                  Link
-                                </a>
-                              )}
-                          </div>
-                        </td>
-                        <td className="num whitespace-nowrap py-3.5 pr-4 text-right text-slate-600">
-                          ×{qty}
-                        </td>
-                        <td className="num whitespace-nowrap py-3.5 pr-4 text-right font-semibold text-slate-900">
+            <>
+              {/* Mobile Cards */}
+              <div className="space-y-3 sm:hidden">
+                {expenses.map((exp) => {
+                  const qty = exp.quantity || 1;
+                  const subtotal = exp.price * qty;
+                  return (
+                    <div
+                      key={exp.id}
+                      className={`rounded-2xl bg-elevated/60 p-4 space-y-3 ${
+                        exp.purchased ? "opacity-60" : ""
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p
+                            className={`text-sm font-bold text-ink ${
+                              exp.purchased ? "line-through" : ""
+                            }`}
+                          >
+                            {exp.name}
+                          </p>
+                          <p className="num mt-0.5 text-xs text-muted">
+                            {formatPeso(exp.price)} × {qty}
+                          </p>
+                        </div>
+                        <span className="num text-sm font-extrabold text-ink">
                           {formatPeso(subtotal)}
-                        </td>
-                        <td className="whitespace-nowrap py-3.5 pl-4 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            {!exp.purchased && (
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between border-t border-line pt-2.5">
+                        {exp.purchased ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-mint/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-500">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Purchased
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openBuyModal(exp)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-bold text-white"
+                          >
+                            <ShoppingCart className="h-3.5 w-3.5" />
+                            Buy
+                          </button>
+                        )}
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(exp)}
+                            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-ink"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(exp)}
+                            className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-line text-xs font-semibold text-muted">
+                      <th className="pb-3 pr-4">Component</th>
+                      <th className="pb-3 pr-4 text-right">Qty</th>
+                      <th className="pb-3 pr-4 text-right">Subtotal</th>
+                      <th className="pb-3 pl-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line text-sm">
+                    {expenses.map((exp) => {
+                      const qty = exp.quantity || 1;
+                      const subtotal = exp.price * qty;
+                      return (
+                        <tr
+                          key={exp.id}
+                          className={`transition-colors hover:bg-elevated/50 ${
+                            exp.purchased ? "opacity-60" : ""
+                          }`}
+                        >
+                          <td className="py-3.5 pr-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`font-semibold text-ink ${
+                                  exp.purchased ? "line-through" : ""
+                                }`}
+                              >
+                                {exp.name}
+                              </span>
+                              {exp.purchased && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-mint/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-500">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Purchased
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-3 text-xs text-muted">
+                              <span className="num">
+                                {formatPeso(exp.price)} each
+                              </span>
+                              {exp.link &&
+                                (exp.link.startsWith("http://") ||
+                                  exp.link.startsWith("https://")) && (
+                                  <a
+                                    href={exp.link}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-semibold text-periwinkle hover:underline"
+                                  >
+                                    <ExternalLink className="h-3 w-3" />
+                                    Link
+                                  </a>
+                                )}
+                            </div>
+                          </td>
+                          <td className="num whitespace-nowrap py-3.5 pr-4 text-right text-muted">
+                            ×{qty}
+                          </td>
+                          <td className="num whitespace-nowrap py-3.5 pr-4 text-right font-extrabold text-ink">
+                            {formatPeso(subtotal)}
+                          </td>
+                          <td className="whitespace-nowrap py-3.5 pl-4 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              {!exp.purchased && (
+                                <button
+                                  type="button"
+                                  onClick={() => openBuyModal(exp)}
+                                  className="inline-flex items-center gap-1 rounded-xl bg-periwinkle/15 px-2.5 py-1.5 text-xs font-bold text-periwinkle hover:bg-periwinkle/25"
+                                >
+                                  <ShoppingCart className="h-3.5 w-3.5" />
+                                  <span>Buy</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => openBuyModal(exp)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                                onClick={() => startEdit(exp)}
+                                className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-ink"
                               >
-                                <ShoppingCart className="h-3.5 w-3.5" />
-                                <span className="hidden sm:inline">Buy</span>
+                                <Pencil className="h-3.5 w-3.5" />
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => startEdit(exp)}
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(exp)}
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget(exp)}
+                                className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </div>
 
-      {/* Upgraded Purchase Modal (actualPrice + category) */}
+      {/* Purchase Modal */}
       <Modal
         open={Boolean(purchaseTarget)}
         onClose={() => setPurchaseTarget(null)}
@@ -408,18 +475,18 @@ export function GroupBudgetTab({
         }
       >
         <form onSubmit={handleConfirmPurchase} className="space-y-4">
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-elevated/70 p-3.5">
             <input
               type="checkbox"
               checked={recordAsExpense}
               onChange={(e) => setRecordAsExpense(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+              className="mt-0.5 h-4 w-4 rounded accent-brand-600"
             />
             <div className="text-sm">
-              <p className="font-medium text-slate-900">
+              <p className="font-bold text-ink">
                 Log as expense in the group ledger
               </p>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 Adjust the actual price below to include shipping fees or
                 discounts.
               </p>
@@ -429,11 +496,11 @@ export function GroupBudgetTab({
           {recordAsExpense && (
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-semibold text-muted">
                   Actual amount paid
                 </label>
                 <div className="relative">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-subtle">
                     ₱
                   </span>
                   <input
@@ -449,7 +516,7 @@ export function GroupBudgetTab({
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-600">
+                <label className="text-xs font-semibold text-muted">
                   Expense category
                 </label>
                 <select
@@ -471,14 +538,14 @@ export function GroupBudgetTab({
             <button
               type="button"
               onClick={() => setPurchaseTarget(null)}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="rounded-xl border border-line bg-elevated px-4 py-2 text-sm font-semibold text-ink hover:opacity-85"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={purchasing}
-              className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50"
             >
               {purchasing ? "Saving..." : "Confirm purchase"}
             </button>
