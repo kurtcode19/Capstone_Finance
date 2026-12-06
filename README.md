@@ -36,6 +36,14 @@
 
 ---
 
+## Interface Showcase
+
+<p align="center">
+  <img src="docs/screenshots/01-landing-auth.png" alt="Capstone Finance — Personal Allowance & Group Project Funds Hub" width="100%" />
+</p>
+
+---
+
 ## 🚀 Key Features
 
 - **📊 Interactive Dashboard**
