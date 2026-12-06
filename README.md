@@ -19,6 +19,23 @@
 
 **Capstone Finance** helps student and capstone teams transparently manage shared project funds in Philippine Pesos (`₱`). Track member contributions, record hardware and project expenses, monitor progress toward a shared funding goal, and plan projected component costs — all backed by an **always-on Turso (libSQL)** database that never sleeps.
 
+---
+
+## Project Highlights
+
+| | |
+| :--- | :--- |
+| **Role** | Full-Stack Developer |
+| **Category** | Web Application · Group Finance & Budgeting Tracker |
+| **Core Stack** | React 19, TypeScript, Tailwind CSS v4, Node.js, Express 4, Turso (libSQL), Recharts, JWT |
+| **Engineering Focus** | Persistent zero-sleep libSQL storage with HTTP-only JWT authentication & server validation |
+
+- **Transparent Shared Fund Tracking (₱)**: Real-time balance, editable funding goals, per-member contribution totals, and interactive growth charts.
+- **Audit-Ready Ledger & Budgeting**: Searchable contribution/expense ledger with one-click CSV export and a component budget planner comparing current balance against projected costs.
+- **Always-On Deployment**: Auto-initializing Turso (libSQL) in production (with automatic local SQLite fallback in dev) and signed HTTP-only JWT cookie authentication.
+
+---
+
 ## 🚀 Key Features
 
 - **📊 Interactive Dashboard**
