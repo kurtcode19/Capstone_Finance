@@ -6,6 +6,21 @@ export const VALID_WALLETS = new Set(["cash", "gcash", "maya", "bank"]);
 export const VALID_CYCLES = new Set(["weekly", "biweekly", "monthly"]);
 export const VALID_SPLIT_MODES = new Set(["equal_goal", "fixed_periodic"]);
 
+const MANILA_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Manila",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function getTodayInManila(): string {
+  return MANILA_DATE_FORMATTER.format(new Date());
+}
+
+export function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
 export function isValidDateStr(raw: string): boolean {
   return DATE_REGEX.test(raw) && isValid(parseISO(raw));
 }

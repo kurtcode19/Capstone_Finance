@@ -17,12 +17,14 @@ import type { GroupSummary, GroupTransaction } from "../../types";
 
 export function GroupLedgerTab({
   group,
+  currentUserId,
   transactions,
   onEdit,
   onVerify,
   onDelete,
 }: {
   group: GroupSummary;
+  currentUserId: number;
   transactions: GroupTransaction[];
   onEdit: (tx: GroupTransaction) => void;
   onVerify: (txId: number, action: "verify" | "reject") => Promise<void>;
@@ -36,8 +38,22 @@ export function GroupLedgerTab({
   const [pendingDelete, setPendingDelete] = useState<GroupTransaction | null>(
     null
   );
+  const [verifyingTxId, setVerifyingTxId] = useState<number | null>(null);
 
   const isTreasurer = group.role === "treasurer";
+
+  const handleVerifyAction = async (
+    txId: number,
+    action: "verify" | "reject"
+  ) => {
+    if (verifyingTxId !== null) return;
+    setVerifyingTxId(txId);
+    try {
+      await onVerify(txId, action);
+    } finally {
+      setVerifyingTxId(null);
+    }
+  };
   const pendingQueue = useMemo(
     () => transactions.filter((t) => t.status === "pending"),
     [transactions]
@@ -78,8 +94,14 @@ export function GroupLedgerTab({
   }, [filtered]);
 
   const exportCsv = () => {
-    const escapeCell = (val: string | number | null) =>
-      `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const escapeCell = (val: string | number | null) => {
+      let str = String(val ?? "");
+      // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+      if (typeof val === "string" && /^[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+      }
+      return `"${str.replace(/"/g, '""')}"`;
+    };
     const headers = [
       "Date",
       "Type",
@@ -147,16 +169,18 @@ export function GroupLedgerTab({
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onVerify(t.id, "reject")}
-                    className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-bold text-muted hover:text-rose-500"
+                    disabled={verifyingTxId === t.id}
+                    onClick={() => handleVerifyAction(t.id, "reject")}
+                    className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-bold text-muted hover:text-rose-500 disabled:opacity-50"
                   >
                     <X className="h-3.5 w-3.5" />
                     Reject
                   </button>
                   <button
                     type="button"
-                    onClick={() => onVerify(t.id, "verify")}
-                    className="inline-flex items-center gap-1 rounded-xl bg-mint px-3 py-1.5 text-xs font-bold text-[#0E1F16] hover:brightness-95"
+                    disabled={verifyingTxId === t.id}
+                    onClick={() => handleVerifyAction(t.id, "verify")}
+                    className="inline-flex items-center gap-1 rounded-xl bg-mint px-3 py-1.5 text-xs font-bold text-[#0E1F16] hover:brightness-95 disabled:opacity-50"
                   >
                     <Check className="h-3.5 w-3.5" />
                     Verify
@@ -267,7 +291,10 @@ export function GroupLedgerTab({
             {/* Mobile App Card List */}
             <div className="space-y-2.5 sm:hidden">
               {filtered.map((t) => {
-                const canModify = isTreasurer || t.status === "pending";
+                const canModify =
+                  isTreasurer ||
+                  (t.status === "pending" &&
+                    t.created_by_user_id === currentUserId);
                 return (
                   <div
                     key={t.id}
@@ -346,7 +373,10 @@ export function GroupLedgerTab({
                 </thead>
                 <tbody className="divide-y divide-line text-sm">
                   {filtered.map((t) => {
-                    const canModify = isTreasurer || t.status === "pending";
+                    const canModify =
+                      isTreasurer ||
+                      (t.status === "pending" &&
+                        t.created_by_user_id === currentUserId);
                     return (
                       <tr
                         key={t.id}

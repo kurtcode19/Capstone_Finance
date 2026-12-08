@@ -8,11 +8,15 @@
   },
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build",
+    "build": "vite build && npm run build:server",
+    "build:server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
+    "build:vercel": "vite build && npm run db:migrate",
+    "db:migrate": "tsx scripts/migrate.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "start": "NODE_ENV=production tsx server.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "start": "NODE_ENV=production node dist/server.js"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

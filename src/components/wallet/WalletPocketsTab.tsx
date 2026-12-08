@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { CalendarClock, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ConfirmDialog, formatPeso } from "../ui";
@@ -44,7 +44,14 @@ export function WalletPocketsTab({
   const [savedAmount, setSavedAmount] = useState("");
   const [deadline, setDeadline] = useState("");
   const [savingGoal, setSavingGoal] = useState(false);
+  const [updatingGoalId, setUpdatingGoalId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SavingsGoal | null>(null);
+
+  useEffect(() => {
+    setAllowanceAmount(String(user.allowance_amount || ""));
+    setAllowanceCycle(user.allowance_cycle);
+    setNextDate(user.next_allowance_date || "");
+  }, [user.allowance_amount, user.allowance_cycle, user.next_allowance_date]);
 
   const resetGoalForm = () => {
     setEditingId(null);
@@ -103,12 +110,18 @@ export function WalletPocketsTab({
   };
 
   const quickAddToGoal = async (g: SavingsGoal, delta: number) => {
-    await onUpdateGoal(g.id, {
-      title: g.title,
-      target_amount: g.target_amount,
-      saved_amount: Math.max(0, g.saved_amount + delta),
-      deadline: g.deadline,
-    });
+    if (updatingGoalId !== null) return;
+    setUpdatingGoalId(g.id);
+    try {
+      await onUpdateGoal(g.id, {
+        title: g.title,
+        target_amount: g.target_amount,
+        saved_amount: Math.max(0, g.saved_amount + delta),
+        deadline: g.deadline,
+      });
+    } finally {
+      setUpdatingGoalId(null);
+    }
   };
 
   const barAccents = ["bg-mint", "bg-periwinkle", "bg-butter", "bg-tangerine"];
@@ -373,15 +386,17 @@ export function WalletPocketsTab({
                     <div className="mt-4 flex items-center gap-2 border-t border-line pt-3.5">
                       <button
                         type="button"
+                        disabled={updatingGoalId === g.id}
                         onClick={() => quickAddToGoal(g, 100)}
-                        className="flex-1 rounded-xl border border-line bg-elevated py-2 text-xs font-bold text-ink transition-colors hover:opacity-85"
+                        className="flex-1 rounded-xl border border-line bg-elevated py-2 text-xs font-bold text-ink transition-colors hover:opacity-85 disabled:opacity-50"
                       >
                         +₱100
                       </button>
                       <button
                         type="button"
+                        disabled={updatingGoalId === g.id}
                         onClick={() => quickAddToGoal(g, 500)}
-                        className="flex-1 rounded-xl border border-line bg-elevated py-2 text-xs font-bold text-ink transition-colors hover:opacity-85"
+                        className="flex-1 rounded-xl border border-line bg-elevated py-2 text-xs font-bold text-ink transition-colors hover:opacity-85 disabled:opacity-50"
                       >
                         +₱500
                       </button>

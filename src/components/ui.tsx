@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useId } from "react";
 import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
@@ -110,13 +110,20 @@ export function Modal({
   description?: string;
   children: React.ReactNode;
 }) {
+  const titleId = useId();
+
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [open, onClose]);
 
   return (
@@ -138,14 +145,14 @@ export function Modal({
             transition={{ duration: 0.18, ease: "easeOut" }}
             role="dialog"
             aria-modal="true"
-            aria-labelledby="modal-title"
+            aria-labelledby={titleId}
             className="surface-card relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-[28px] p-6 pb-8 shadow-2xl sm:rounded-3xl sm:pb-6"
           >
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line sm:hidden" />
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>
                 <h2
-                  id="modal-title"
+                  id={titleId}
                   className="text-lg font-bold tracking-tight text-ink"
                 >
                   {title}

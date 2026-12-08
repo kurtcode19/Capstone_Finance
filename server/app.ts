@@ -1,0 +1,366 @@
+import express, { type Request, type Response, type NextFunction } from "express";
+import cookieParser from "cookie-parser";
+import { getDb, initDb, checkDbHealth } from "./db";
+import {
+  hashPassword,
+  verifyPassword,
+  verifyDummyPassword,
+  setAuthCookie,
+  clearAuthCookie,
+  requireAuth,
+  verifyAuthToken,
+  createRateLimiter,
+  AUTH_COOKIE_NAME,
+  MAX_PASSWORD_LENGTH,
+  type AuthenticatedRequest,
+} from "./auth";
+import {
+  EMAIL_REGEX,
+  isValidDateStr,
+  roundMoney,
+  VALID_CYCLES,
+} from "./validators";
+import { walletRouter } from "./routes/wallet";
+import { groupsRouter } from "./routes/groups";
+
+async function fetchUserProfile(userId: number) {
+  const db = getDb();
+  const res = await db.execute({
+    sql: "SELECT id, email, name, allowance_amount, allowance_cycle, next_allowance_date FROM users WHERE id = ?",
+    args: [userId],
+  });
+  if (res.rows.length === 0) return null;
+  const r = res.rows[0];
+  return {
+    id: Number(r.id),
+    email: String(r.email),
+    name: String(r.name || "").trim() || String(r.email).split("@")[0],
+    allowance_amount: Number(r.allowance_amount || 0),
+    allowance_cycle: String(r.allowance_cycle || "weekly") as
+      | "weekly"
+      | "biweekly"
+      | "monthly",
+    next_allowance_date:
+      r.next_allowance_date === null ? null : String(r.next_allowance_date),
+  };
+}
+
+function securityHeaders(_req: Request, res: Response, next: NextFunction): void {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=()"
+  );
+  if (process.env.NODE_ENV === "production") {
+    res.setHeader(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains"
+    );
+  }
+  next();
+}
+
+function verifySameOriginOnMutations(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  if (
+    req.method === "GET" ||
+    req.method === "HEAD" ||
+    req.method === "OPTIONS"
+  ) {
+    next();
+    return;
+  }
+
+  const origin = req.get("origin");
+  if (!origin) {
+    next();
+    return;
+  }
+
+  const expectedHost = (
+    req.get("x-forwarded-host") ||
+    req.get("host") ||
+    ""
+  )
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+
+  try {
+    const parsedOrigin = new URL(origin);
+    if (expectedHost && parsedOrigin.host.toLowerCase() !== expectedHost) {
+      res.status(403).json({ error: "Cross-origin request rejected." });
+      return;
+    }
+  } catch {
+    res.status(403).json({ error: "Invalid request origin." });
+    return;
+  }
+
+  next();
+}
+
+export function createApp() {
+  const app = express();
+
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+  app.use(securityHeaders);
+  app.use(express.json({ limit: "256kb" }));
+  app.use(cookieParser());
+  app.use("/api", verifySameOriginOnMutations);
+
+  // Instant 0-DB keep-alive / uptime endpoint
+  app.get("/api/ping", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+
+  // Ensure DB schema is initialized lazily once per cold process (instant no-op if already migrated)
+  app.use("/api", async (_req, res, next) => {
+    try {
+      await initDb();
+      next();
+    } catch (err) {
+      console.error("Database init error:", err);
+      res.status(503).json({ error: "Database unavailable." });
+    }
+  });
+
+  // Health check (verifies DB connectivity)
+  app.get("/api/health", async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const dbOk = await checkDbHealth();
+    if (!dbOk) {
+      return res.status(503).json({
+        status: "error",
+        database: "disconnected",
+        timestamp: new Date().toISOString(),
+      });
+    }
+    res.json({
+      status: "ok",
+      database: "connected",
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  const authRateLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    message: "Too many authentication attempts. Please try again shortly.",
+  });
+
+  // --- Auth & Profile Routes ---
+  app.get("/api/auth/me", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const token = req.cookies?.[AUTH_COOKIE_NAME];
+    if (!token || typeof token !== "string") {
+      return res.json({ user: null });
+    }
+    const authUser = verifyAuthToken(token);
+    if (!authUser) {
+      clearAuthCookie(res);
+      return res.json({ user: null });
+    }
+    try {
+      const profile = await fetchUserProfile(authUser.id);
+      if (!profile) {
+        clearAuthCookie(res);
+        return res.json({ user: null });
+      }
+      res.json({ user: profile });
+    } catch {
+      res.status(500).json({ error: "Failed to load user session." });
+    }
+  });
+
+  app.post("/api/auth/register", authRateLimiter, async (req, res) => {
+    const rawEmail =
+      typeof req.body?.email === "string"
+        ? req.body.email.trim().toLowerCase()
+        : "";
+    const password =
+      typeof req.body?.password === "string" ? req.body.password : "";
+    const rawName =
+      typeof req.body?.name === "string" && req.body.name.trim()
+        ? req.body.name.trim().slice(0, 80)
+        : rawEmail.split("@")[0];
+
+    if (!EMAIL_REGEX.test(rawEmail) || rawEmail.length > 254) {
+      return res
+        .status(400)
+        .json({ error: "Please enter a valid email address." });
+    }
+    if (password.length < 8) {
+      return res
+        .status(400)
+        .json({ error: "Password must be at least 8 characters." });
+    }
+    if (password.length > MAX_PASSWORD_LENGTH) {
+      return res.status(400).json({
+        error: `Password cannot exceed ${MAX_PASSWORD_LENGTH} characters.`,
+      });
+    }
+
+    try {
+      const db = getDb();
+      const existing = await db.execute({
+        sql: "SELECT id FROM users WHERE email = ?",
+        args: [rawEmail],
+      });
+      if (existing.rows.length > 0) {
+        return res
+          .status(409)
+          .json({ error: "An account with this email already exists." });
+      }
+
+      const passwordHash = await hashPassword(password);
+      const inserted = await db.execute({
+        sql: "INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?) RETURNING id, email",
+        args: [rawEmail, rawName, passwordHash],
+      });
+
+      const userId = Number(inserted.rows[0].id);
+      setAuthCookie(res, { id: userId, email: rawEmail });
+      const profile = await fetchUserProfile(userId);
+      res.status(201).json({ user: profile });
+    } catch (err: unknown) {
+      const msg = String((err as Error)?.message || "");
+      if (msg.toLowerCase().includes("unique")) {
+        return res
+          .status(409)
+          .json({ error: "An account with this email already exists." });
+      }
+      console.error("Register error:", err);
+      res.status(500).json({ error: "Failed to create account." });
+    }
+  });
+
+  app.post("/api/auth/login", authRateLimiter, async (req, res) => {
+    const rawEmail =
+      typeof req.body?.email === "string"
+        ? req.body.email.trim().toLowerCase()
+        : "";
+    const password =
+      typeof req.body?.password === "string" ? req.body.password : "";
+
+    if (!rawEmail || !password) {
+      return res
+        .status(400)
+        .json({ error: "Email and password are required." });
+    }
+    if (password.length > MAX_PASSWORD_LENGTH) {
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+
+    try {
+      const db = getDb();
+      const result = await db.execute({
+        sql: "SELECT id, email, password_hash FROM users WHERE email = ?",
+        args: [rawEmail],
+      });
+
+      if (result.rows.length === 0) {
+        // Equalize timing to prevent email enumeration
+        await verifyDummyPassword(password);
+        return res.status(401).json({ error: "Invalid email or password." });
+      }
+
+      const row = result.rows[0];
+      const valid = await verifyPassword(password, String(row.password_hash));
+      if (!valid) {
+        return res.status(401).json({ error: "Invalid email or password." });
+      }
+
+      const userId = Number(row.id);
+      setAuthCookie(res, { id: userId, email: String(row.email) });
+      const profile = await fetchUserProfile(userId);
+      res.json({ user: profile });
+    } catch (err: unknown) {
+      console.error("Login error:", err);
+      res.status(500).json({ error: "Failed to sign in." });
+    }
+  });
+
+  app.post("/api/auth/logout", (_req, res) => {
+    clearAuthCookie(res);
+    res.json({ success: true });
+  });
+
+  app.patch(
+    "/api/auth/profile",
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      const userId = req.user!.id;
+      try {
+        const cur = await fetchUserProfile(userId);
+        if (!cur) return res.status(404).json({ error: "User not found." });
+
+        const name =
+          typeof req.body?.name === "string" && req.body.name.trim()
+            ? req.body.name.trim().slice(0, 80)
+            : cur.name;
+        const allowanceAmount =
+          req.body?.allowance_amount !== undefined
+            ? roundMoney(Number(req.body.allowance_amount))
+            : cur.allowance_amount;
+        const allowanceCycle =
+          typeof req.body?.allowance_cycle === "string" &&
+          VALID_CYCLES.has(req.body.allowance_cycle)
+            ? req.body.allowance_cycle
+            : cur.allowance_cycle;
+        const nextAllowanceDate =
+          req.body?.next_allowance_date === null ||
+          req.body?.next_allowance_date === ""
+            ? null
+            : typeof req.body?.next_allowance_date === "string"
+              ? req.body.next_allowance_date.trim()
+              : cur.next_allowance_date;
+
+        if (!Number.isFinite(allowanceAmount) || allowanceAmount < 0) {
+          return res
+            .status(400)
+            .json({ error: "Allowance amount must be zero or positive." });
+        }
+        if (nextAllowanceDate && !isValidDateStr(nextAllowanceDate)) {
+          return res
+            .status(400)
+            .json({ error: "Next allowance date must be YYYY-MM-DD." });
+        }
+
+        const db = getDb();
+        await db.execute({
+          sql: `
+            UPDATE users
+            SET name = ?, allowance_amount = ?, allowance_cycle = ?, next_allowance_date = ?
+            WHERE id = ?
+          `,
+          args: [name, allowanceAmount, allowanceCycle, nextAllowanceDate, userId],
+        });
+
+        const updated = await fetchUserProfile(userId);
+        res.json({ user: updated });
+      } catch (err: unknown) {
+        console.error("Update profile error:", err);
+        res.status(500).json({ error: "Failed to update profile." });
+      }
+    }
+  );
+
+  // --- Feature Routers ---
+  app.use("/api/wallet", walletRouter);
+  app.use("/api/groups", groupsRouter);
+
+  // Return clean JSON 404 for unknown API routes instead of SPA HTML
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "API endpoint not found." });
+  });
+
+  return app;
+}

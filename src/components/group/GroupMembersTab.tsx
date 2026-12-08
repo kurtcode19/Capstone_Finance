@@ -10,6 +10,7 @@ import type {
 
 export function GroupMembersTab({
   group,
+  currentUserId,
   members,
   totalContributions,
   onAdd,
@@ -21,12 +22,13 @@ export function GroupMembersTab({
   onDeleteTransaction,
 }: {
   group: GroupSummary;
+  currentUserId: number;
   members: GroupMember[];
   totalContributions: number;
   onAdd: (name: string) => Promise<void>;
   onRename: (id: number, name: string) => Promise<void>;
   onDelete: (id: number) => void;
-  stats: { name: string; total_contribution: number }[];
+  stats: { member_id?: number; name: string; total_contribution: number }[];
   transactions: GroupTransaction[];
   onEditTransaction: (tx: GroupTransaction) => void;
   onDeleteTransaction: (id: number) => void;
@@ -154,38 +156,44 @@ export function GroupMembersTab({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="surface-card h-fit rounded-3xl p-5 sm:p-6 lg:col-span-4">
-          <h3 className="text-base font-bold text-ink">Add teammate</h3>
-          <p className="mt-1 text-xs text-muted">
-            Track teammates even before they sign up — when they join with the
-            invite code, their account links automatically by name.
-          </p>
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted">
-                Full name
-              </label>
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. Maria Santos"
-                className="field-input"
-                required
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand-600 py-2.5 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" />
-              {submitting ? "Adding..." : "Add member"}
-            </button>
-          </form>
-        </div>
+        {isTreasurer && (
+          <div className="surface-card h-fit rounded-3xl p-5 sm:p-6 lg:col-span-4">
+            <h3 className="text-base font-bold text-ink">Add offline teammate</h3>
+            <p className="mt-1 text-xs text-muted">
+              Track teammates who haven&apos;t signed up yet, or share the
+              invite code above so they can join with their own account.
+            </p>
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-muted">
+                  Full name
+                </label>
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="e.g. Maria Santos"
+                  className="field-input"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand-600 py-2.5 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                {submitting ? "Adding..." : "Add member"}
+              </button>
+            </form>
+          </div>
+        )}
 
-        <div className="surface-card rounded-3xl p-5 sm:p-6 lg:col-span-8">
+        <div
+          className={`surface-card rounded-3xl p-5 sm:p-6 ${
+            isTreasurer ? "lg:col-span-8" : "lg:col-span-12"
+          }`}
+        >
           <h3 className="mb-4 text-base font-bold text-ink">
             Member standings
           </h3>
@@ -198,8 +206,11 @@ export function GroupMembersTab({
             <div className="space-y-2.5">
               {members.map((m, idx) => {
                 const contributed =
-                  stats.find((s) => s.name === m.display_name)
-                    ?.total_contribution || 0;
+                  (
+                    stats.find((s) => s.member_id === m.id) ||
+                    stats.find((s) => s.name === m.display_name)
+                  )?.total_contribution || 0;
+                const canRename = isTreasurer || m.user_id === currentUserId;
                 const memberPct =
                   perMemberTarget > 0
                     ? Math.min(
@@ -307,19 +318,23 @@ export function GroupMembersTab({
                       </span>
 
                       <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingMemberId(m.id);
-                            setEditName(m.display_name);
-                          }}
-                          className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-ink"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
+                        {canRename && (
+                          <button
+                            type="button"
+                            aria-label={`Rename ${m.display_name}`}
+                            onClick={() => {
+                              setEditingMemberId(m.id);
+                              setEditName(m.display_name);
+                            }}
+                            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-ink"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         {isTreasurer && m.role !== "treasurer" && (
                           <button
                             type="button"
+                            aria-label={`Remove ${m.display_name}`}
                             onClick={() => setMemberToDelete(m)}
                             className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
                           >
@@ -406,10 +421,13 @@ export function GroupMembersTab({
                   <span className="num text-sm font-extrabold text-emerald-500">
                     +{formatPeso(t.amount)}
                   </span>
-                  {(isTreasurer || t.status === "pending") && (
+                  {(isTreasurer ||
+                    (t.status === "pending" &&
+                      t.created_by_user_id === currentUserId)) && (
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"
+                        aria-label="Edit contribution"
                         onClick={() => onEditTransaction(t)}
                         className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-ink"
                       >
@@ -417,6 +435,7 @@ export function GroupMembersTab({
                       </button>
                       <button
                         type="button"
+                        aria-label="Delete contribution"
                         onClick={() => setTxToDelete(t)}
                         className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
                       >

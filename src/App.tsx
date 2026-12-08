@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowRightLeft,
   Calculator,
@@ -22,21 +29,68 @@ import { AnimatePresence, motion } from "motion/react";
 import { api } from "./lib/api";
 import { AuthScreen } from "./components/AuthScreen";
 import { formatPeso } from "./components/ui";
-import { WalletOverviewTab } from "./components/wallet/WalletOverviewTab";
-import { WalletTransactionsTab } from "./components/wallet/WalletTransactionsTab";
-import { WalletPocketsTab } from "./components/wallet/WalletPocketsTab";
-import { WalletObligationsTab } from "./components/wallet/WalletObligationsTab";
-import { GroupOverviewTab } from "./components/group/GroupOverviewTab";
-import { GroupLedgerTab } from "./components/group/GroupLedgerTab";
-import { GroupBudgetTab } from "./components/group/GroupBudgetTab";
-import { GroupMembersTab } from "./components/group/GroupMembersTab";
-import {
-  QuickAddModal,
-  type QuickAddPreset,
-} from "./components/modals/QuickAddModal";
-import { CreateJoinGroupModal } from "./components/modals/CreateJoinGroupModal";
-import { ProfileSettingsModal } from "./components/modals/ProfileSettingsModal";
-import { TutorialModal } from "./components/modals/TutorialModal";
+import type { QuickAddPreset } from "./components/modals/QuickAddModal";
+
+const WalletOverviewTab = lazy(() =>
+  import("./components/wallet/WalletOverviewTab").then((m) => ({
+    default: m.WalletOverviewTab,
+  }))
+);
+const WalletTransactionsTab = lazy(() =>
+  import("./components/wallet/WalletTransactionsTab").then((m) => ({
+    default: m.WalletTransactionsTab,
+  }))
+);
+const WalletPocketsTab = lazy(() =>
+  import("./components/wallet/WalletPocketsTab").then((m) => ({
+    default: m.WalletPocketsTab,
+  }))
+);
+const WalletObligationsTab = lazy(() =>
+  import("./components/wallet/WalletObligationsTab").then((m) => ({
+    default: m.WalletObligationsTab,
+  }))
+);
+const GroupOverviewTab = lazy(() =>
+  import("./components/group/GroupOverviewTab").then((m) => ({
+    default: m.GroupOverviewTab,
+  }))
+);
+const GroupLedgerTab = lazy(() =>
+  import("./components/group/GroupLedgerTab").then((m) => ({
+    default: m.GroupLedgerTab,
+  }))
+);
+const GroupBudgetTab = lazy(() =>
+  import("./components/group/GroupBudgetTab").then((m) => ({
+    default: m.GroupBudgetTab,
+  }))
+);
+const GroupMembersTab = lazy(() =>
+  import("./components/group/GroupMembersTab").then((m) => ({
+    default: m.GroupMembersTab,
+  }))
+);
+const QuickAddModal = lazy(() =>
+  import("./components/modals/QuickAddModal").then((m) => ({
+    default: m.QuickAddModal,
+  }))
+);
+const CreateJoinGroupModal = lazy(() =>
+  import("./components/modals/CreateJoinGroupModal").then((m) => ({
+    default: m.CreateJoinGroupModal,
+  }))
+);
+const ProfileSettingsModal = lazy(() =>
+  import("./components/modals/ProfileSettingsModal").then((m) => ({
+    default: m.ProfileSettingsModal,
+  }))
+);
+const TutorialModal = lazy(() =>
+  import("./components/modals/TutorialModal").then((m) => ({
+    default: m.TutorialModal,
+  }))
+);
 import type {
   AllowanceCycle,
   AuthUser,
@@ -145,6 +199,8 @@ export default function App() {
     message: string;
     type: "success" | "error";
   } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const groupReqIdRef = useRef(0);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -187,11 +243,25 @@ export default function App() {
 
   const showToast = useCallback(
     (message: string, type: "success" | "error" = "success") => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
       setToast({ message, type });
-      setTimeout(() => setToast(null), 3500);
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+        toastTimerRef.current = null;
+      }, 3500);
     },
     []
   );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Restore session
   useEffect(() => {
@@ -204,18 +274,17 @@ export default function App() {
 
   const refreshWalletAndGroups = useCallback(async () => {
     try {
-      const [summaryData, txData, goalsData, oblData, groupsData] =
-        await Promise.all([
-          api.getWalletSummary(),
-          api.getWalletTransactions(),
-          api.getSavingsGoals(),
-          api.getWalletObligations(),
-          api.getGroups(),
-        ]);
+      // summary already includes obligations (single SQL query, no duplicate /obligations call)
+      const [summaryData, txData, goalsData, groupsData] = await Promise.all([
+        api.getWalletSummary(),
+        api.getWalletTransactions(),
+        api.getSavingsGoals(),
+        api.getGroups(),
+      ]);
       setWalletSummary(summaryData);
       setWalletTx(txData);
       setSavingsGoals(goalsData);
-      setObligations(oblData);
+      setObligations(summaryData.obligations ?? []);
       setGroups(groupsData);
     } catch (err: any) {
       if (String(err?.message || "").toLowerCase().includes("authentication")) {
@@ -228,7 +297,9 @@ export default function App() {
 
   const refreshActiveGroup = useCallback(
     async (groupId: number) => {
+      const reqId = ++groupReqIdRef.current;
       setGroupLoading(true);
+      setActiveGroup((prev) => (prev && prev.id === groupId ? prev : null));
       try {
         const [overviewData, membersData, txData, bomData] = await Promise.all([
           api.getGroupOverview(groupId),
@@ -236,16 +307,20 @@ export default function App() {
           api.getGroupTransactions(groupId),
           api.getGroupBom(groupId),
         ]);
+        if (reqId !== groupReqIdRef.current) return;
         setActiveGroup(overviewData.group);
         setGroupStats(overviewData.stats);
         setGroupMembers(membersData);
         setGroupTx(txData);
         setGroupBom(bomData);
       } catch (err: any) {
+        if (reqId !== groupReqIdRef.current) return;
         showToast(err.message || "Unable to load group workspace", "error");
         navigate({ scope: "personal", tab: "overview" });
       } finally {
-        setGroupLoading(false);
+        if (reqId === groupReqIdRef.current) {
+          setGroupLoading(false);
+        }
       }
     },
     [showToast, navigate]
@@ -283,9 +358,18 @@ export default function App() {
     }
   }, [user, route.scope, route.scope === "group" ? route.groupId : null, refreshActiveGroup]);
 
-  // Keyboard shortcut: press N for Quick Add
+  // Keyboard shortcut: press N for Quick Add (only when no modal is open)
   useEffect(() => {
-    if (!user) return;
+    if (
+      !user ||
+      quickAddOpen ||
+      groupModalOpen ||
+      profileModalOpen ||
+      tutorialOpen ||
+      mobileSwitcherOpen
+    ) {
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -312,7 +396,14 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [user]);
+  }, [
+    user,
+    quickAddOpen,
+    groupModalOpen,
+    profileModalOpen,
+    tutorialOpen,
+    mobileSwitcherOpen,
+  ]);
 
   const refreshAll = async () => {
     await refreshWalletAndGroups();
@@ -367,13 +458,25 @@ export default function App() {
 
   const handleQuickAllowance = async (wallet: WalletType = "cash") => {
     try {
-      await api.logQuickAllowance(wallet);
-      const { user: refreshed } = await api.me();
-      if (refreshed) setUser(refreshed);
+      const res = await api.logQuickAllowance(wallet);
+      setUser((prev) =>
+        prev ? { ...prev, next_allowance_date: res.nextAllowanceDate } : prev
+      );
       await refreshWalletAndGroups();
       showToast("Allowance logged");
     } catch (err: any) {
       showToast(err.message || "Failed to log allowance", "error");
+    }
+  };
+
+  const runAction = async (
+    action: () => Promise<void>,
+    fallbackError: string
+  ) => {
+    try {
+      await action();
+    } catch (err: any) {
+      showToast(err?.message || fallbackError, "error");
     }
   };
 
@@ -476,6 +579,8 @@ export default function App() {
     <AnimatePresence>
       {toast && (
         <motion.div
+          role="status"
+          aria-live="polite"
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 16 }}
@@ -510,7 +615,11 @@ export default function App() {
           onToggleTheme={toggleTheme}
           onOpenTutorial={() => setTutorialOpen(true)}
         />
-        <TutorialModal open={tutorialOpen} onClose={closeTutorial} />
+        <Suspense fallback={null}>
+          {tutorialOpen && (
+            <TutorialModal open={tutorialOpen} onClose={closeTutorial} />
+          )}
+        </Suspense>
         {toastEl}
       </>
     );
@@ -933,6 +1042,13 @@ export default function App() {
         </header>
 
         <main className="mx-auto max-w-6xl px-4 py-5 pb-32 sm:px-8 sm:py-6 lg:pb-12">
+          <Suspense
+            fallback={
+              <div className="flex h-64 items-center justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-brand-600" />
+              </div>
+            }
+          >
           {route.scope === "personal" && (
             <>
               {route.tab === "overview" && (
@@ -977,21 +1093,27 @@ export default function App() {
                   user={user}
                   goals={savingsGoals}
                   onSaveProfile={handleSaveProfile}
-                  onAddGoal={async (payload) => {
-                    await api.addSavingsGoal(payload);
-                    await refreshWalletAndGroups();
-                    showToast("Savings pocket created");
-                  }}
-                  onUpdateGoal={async (id, payload) => {
-                    await api.updateSavingsGoal(id, payload);
-                    await refreshWalletAndGroups();
-                    showToast("Savings pocket updated");
-                  }}
-                  onDeleteGoal={async (id) => {
-                    await api.deleteSavingsGoal(id);
-                    await refreshWalletAndGroups();
-                    showToast("Savings pocket removed");
-                  }}
+                  onAddGoal={(payload) =>
+                    runAction(async () => {
+                      await api.addSavingsGoal(payload);
+                      await refreshWalletAndGroups();
+                      showToast("Savings pocket created");
+                    }, "Failed to create savings pocket")
+                  }
+                  onUpdateGoal={(id, payload) =>
+                    runAction(async () => {
+                      await api.updateSavingsGoal(id, payload);
+                      await refreshWalletAndGroups();
+                      showToast("Savings pocket updated");
+                    }, "Failed to update savings pocket")
+                  }
+                  onDeleteGoal={(id) =>
+                    runAction(async () => {
+                      await api.deleteSavingsGoal(id);
+                      await refreshWalletAndGroups();
+                      showToast("Savings pocket removed");
+                    }, "Failed to remove savings pocket")
+                  }
                 />
               )}
 
@@ -1019,6 +1141,7 @@ export default function App() {
                   {route.tab === "overview" && (
                     <GroupOverviewTab
                       group={activeGroup}
+                      currentUserId={user.id}
                       theme={theme}
                       stats={groupStats}
                       members={groupMembers}
@@ -1036,125 +1159,151 @@ export default function App() {
                           tab: "ledger",
                         })
                       }
-                      onUpdateGoal={async (newGoal) => {
-                        await api.updateGroup(activeGroup.id, {
-                          funding_goal: newGoal,
-                        });
-                        await refreshAll();
-                        showToast("Funding goal updated");
-                      }}
+                      onUpdateGoal={(newGoal) =>
+                        runAction(async () => {
+                          await api.updateGroup(activeGroup.id, {
+                            funding_goal: newGoal,
+                          });
+                          await refreshAll();
+                          showToast("Funding goal updated");
+                        }, "Failed to update funding goal")
+                      }
                     />
                   )}
 
                   {route.tab === "ledger" && (
                     <GroupLedgerTab
                       group={activeGroup}
+                      currentUserId={user.id}
                       transactions={groupTx}
                       onEdit={(tx) => {
                         setEditingGroupTx(tx);
                         setEditingPersonalTx(null);
                         setQuickAddOpen(true);
                       }}
-                      onVerify={async (txId, action) => {
-                        await api.verifyGroupTransaction(
-                          activeGroup.id,
-                          txId,
-                          action
-                        );
-                        await refreshAll();
-                        showToast(
-                          action === "verify"
-                            ? "Contribution verified"
-                            : "Contribution rejected"
-                        );
-                      }}
-                      onDelete={async (id) => {
-                        await api.deleteGroupTransaction(activeGroup.id, id);
-                        await refreshAll();
-                        showToast("Transaction deleted");
-                      }}
+                      onVerify={(txId, action) =>
+                        runAction(async () => {
+                          await api.verifyGroupTransaction(
+                            activeGroup.id,
+                            txId,
+                            action
+                          );
+                          await refreshAll();
+                          showToast(
+                            action === "verify"
+                              ? "Contribution verified"
+                              : "Contribution rejected & refunded"
+                          );
+                        }, "Failed to process verification")
+                      }
+                      onDelete={(id) =>
+                        runAction(async () => {
+                          await api.deleteGroupTransaction(activeGroup.id, id);
+                          await refreshAll();
+                          showToast("Transaction deleted");
+                        }, "Failed to delete transaction")
+                      }
                     />
                   )}
 
                   {route.tab === "budgeting" && (
                     <GroupBudgetTab
+                      isTreasurer={activeGroup.role === "treasurer"}
                       expenses={groupBom}
                       currentBalance={groupStats?.balance || 0}
-                      onAdd={async (payload) => {
-                        await api.addGroupBomItem(activeGroup.id, payload);
-                        await refreshActiveGroup(activeGroup.id);
-                        showToast("Component added");
-                      }}
-                      onUpdate={async (id, payload) => {
-                        await api.updateGroupBomItem(
-                          activeGroup.id,
-                          id,
-                          payload
-                        );
-                        await refreshActiveGroup(activeGroup.id);
-                        showToast("Component updated");
-                      }}
-                      onBuy={async (id, payload) => {
-                        await api.buyGroupBomItem(activeGroup.id, id, payload);
-                        await refreshAll();
-                        showToast(
-                          payload.recordAsExpense
-                            ? "Purchased & logged as expense"
-                            : "Marked as purchased"
-                        );
-                      }}
-                      onDelete={async (id) => {
-                        await api.deleteGroupBomItem(activeGroup.id, id);
-                        await refreshActiveGroup(activeGroup.id);
-                        showToast("Component removed");
-                      }}
+                      onAdd={(payload) =>
+                        runAction(async () => {
+                          await api.addGroupBomItem(activeGroup.id, payload);
+                          await refreshActiveGroup(activeGroup.id);
+                          showToast("Component added");
+                        }, "Failed to add component")
+                      }
+                      onUpdate={(id, payload) =>
+                        runAction(async () => {
+                          await api.updateGroupBomItem(
+                            activeGroup.id,
+                            id,
+                            payload
+                          );
+                          await refreshActiveGroup(activeGroup.id);
+                          showToast("Component updated");
+                        }, "Failed to update component")
+                      }
+                      onBuy={(id, payload) =>
+                        runAction(async () => {
+                          await api.buyGroupBomItem(activeGroup.id, id, payload);
+                          await refreshAll();
+                          showToast(
+                            payload.recordAsExpense
+                              ? "Purchased & logged as expense"
+                              : "Marked as purchased"
+                          );
+                        }, "Failed to record purchase")
+                      }
+                      onDelete={(id) =>
+                        runAction(async () => {
+                          await api.deleteGroupBomItem(activeGroup.id, id);
+                          await refreshActiveGroup(activeGroup.id);
+                          showToast("Component removed");
+                        }, "Failed to remove component")
+                      }
                     />
                   )}
 
                   {route.tab === "members" && (
                     <GroupMembersTab
                       group={activeGroup}
+                      currentUserId={user.id}
                       members={groupMembers}
                       totalContributions={groupStats?.totalContributions || 0}
                       stats={groupStats?.memberStats || []}
                       transactions={groupTx.filter(
                         (t) => t.type === "contribution"
                       )}
-                      onAdd={async (displayName) => {
-                        await api.addGroupMember(activeGroup.id, displayName);
-                        await refreshAll();
-                        showToast("Member added");
-                      }}
-                      onRename={async (id, displayName) => {
-                        await api.renameGroupMember(
-                          activeGroup.id,
-                          id,
-                          displayName
-                        );
-                        await refreshAll();
-                        showToast("Member renamed");
-                      }}
-                      onDelete={async (id) => {
-                        await api.deleteGroupMember(activeGroup.id, id);
-                        await refreshAll();
-                        showToast("Member removed");
-                      }}
+                      onAdd={(displayName) =>
+                        runAction(async () => {
+                          await api.addGroupMember(activeGroup.id, displayName);
+                          await refreshAll();
+                          showToast("Member added");
+                        }, "Failed to add member")
+                      }
+                      onRename={(id, displayName) =>
+                        runAction(async () => {
+                          await api.renameGroupMember(
+                            activeGroup.id,
+                            id,
+                            displayName
+                          );
+                          await refreshAll();
+                          showToast("Member renamed");
+                        }, "Failed to rename member")
+                      }
+                      onDelete={(id) =>
+                        runAction(async () => {
+                          await api.deleteGroupMember(activeGroup.id, id);
+                          await refreshAll();
+                          showToast("Member removed");
+                        }, "Failed to remove member")
+                      }
                       onEditTransaction={(tx) => {
                         setEditingGroupTx(tx);
                         setEditingPersonalTx(null);
                         setQuickAddOpen(true);
                       }}
-                      onDeleteTransaction={async (id) => {
-                        await api.deleteGroupTransaction(activeGroup.id, id);
-                        await refreshAll();
-                        showToast("Contribution deleted");
-                      }}
+                      onDeleteTransaction={(id) =>
+                        runAction(async () => {
+                          await api.deleteGroupTransaction(activeGroup.id, id);
+                          await refreshAll();
+                          showToast("Contribution deleted");
+                        }, "Failed to delete contribution")
+                      }
                     />
                   )}
                 </>
               ) : null}
             </>
           )}
+          </Suspense>
         </main>
       </div>
 
@@ -1394,37 +1543,48 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Modals */}
-      <QuickAddModal
-        open={quickAddOpen}
-        onClose={() => setQuickAddOpen(false)}
-        scope={route.scope}
-        activeGroup={activeGroup}
-        groups={groups}
-        groupMembers={groupMembers}
-        editingPersonal={editingPersonalTx}
-        editingGroup={editingGroupTx}
-        preset={quickAddPreset}
-        onSavePersonal={handleSavePersonalTx}
-        onContributeToGroup={handleContributeToGroup}
-        onSaveGroup={handleSaveGroupTx}
-      />
+      {/* Modals (lazy-loaded on demand) */}
+      <Suspense fallback={null}>
+        {quickAddOpen && (
+          <QuickAddModal
+            open={quickAddOpen}
+            onClose={() => setQuickAddOpen(false)}
+            scope={route.scope}
+            currentUserId={user.id}
+            activeGroup={activeGroup}
+            groups={groups}
+            groupMembers={groupMembers}
+            editingPersonal={editingPersonalTx}
+            editingGroup={editingGroupTx}
+            preset={quickAddPreset}
+            onSavePersonal={handleSavePersonalTx}
+            onContributeToGroup={handleContributeToGroup}
+            onSaveGroup={handleSaveGroupTx}
+          />
+        )}
 
-      <CreateJoinGroupModal
-        open={groupModalOpen}
-        onClose={() => setGroupModalOpen(false)}
-        onCreate={handleCreateGroup}
-        onJoin={handleJoinGroup}
-      />
+        {groupModalOpen && (
+          <CreateJoinGroupModal
+            open={groupModalOpen}
+            onClose={() => setGroupModalOpen(false)}
+            onCreate={handleCreateGroup}
+            onJoin={handleJoinGroup}
+          />
+        )}
 
-      <ProfileSettingsModal
-        open={profileModalOpen}
-        onClose={() => setProfileModalOpen(false)}
-        user={user}
-        onSave={handleSaveProfile}
-      />
+        {profileModalOpen && (
+          <ProfileSettingsModal
+            open={profileModalOpen}
+            onClose={() => setProfileModalOpen(false)}
+            user={user}
+            onSave={handleSaveProfile}
+          />
+        )}
 
-      <TutorialModal open={tutorialOpen} onClose={closeTutorial} />
+        {tutorialOpen && (
+          <TutorialModal open={tutorialOpen} onClose={closeTutorial} />
+        )}
+      </Suspense>
 
       {toastEl}
     </div>

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -89,11 +89,23 @@ export function WalletOverviewTab({
   transactions: PersonalTransaction[];
   onOpenQuickAdd: () => void;
   onPayGroup: (groupId: number, amount: number) => void;
-  onLogAllowance: () => void;
+  onLogAllowance: () => Promise<void> | void;
   onOpenSettings: () => void;
   onEditTransaction: (tx: PersonalTransaction) => void;
   onNavigateTab: (tab: "transactions" | "pockets" | "obligations") => void;
 }) {
+  const [loggingAllowance, setLoggingAllowance] = useState(false);
+
+  const handleLogAllowanceClick = async () => {
+    if (loggingAllowance) return;
+    setLoggingAllowance(true);
+    try {
+      await onLogAllowance();
+    } finally {
+      setLoggingAllowance(false);
+    }
+  };
+
   const dailySafe = summary?.dailySafeToSpend || 0;
   const personalBalance = summary?.personalBalance || 0;
   const savings = summary?.ringFencedSavings || 0;
@@ -196,7 +208,9 @@ export function WalletOverviewTab({
                   }`}
                 >
                   {summary?.nextAllowanceDate
-                    ? `Paced until ${format(parseISO(summary.nextAllowanceDate), "MMM d")}`
+                    ? summary.isAllowanceOverdue
+                      ? `Allowance date (${format(parseISO(summary.nextAllowanceDate), "MMM d")}) passed — log allowance or update schedule`
+                      : `Paced until ${format(parseISO(summary.nextAllowanceDate), "MMM d")}`
                     : "Set next allowance date for exact daily pacing"}
                 </p>
               </div>
@@ -271,14 +285,17 @@ export function WalletOverviewTab({
             </button>
             <button
               type="button"
-              onClick={allowanceAmount > 0 ? onLogAllowance : onOpenSettings}
+              disabled={loggingAllowance}
+              onClick={
+                allowanceAmount > 0 ? handleLogAllowanceClick : onOpenSettings
+              }
               title={
                 allowanceAmount > 0
                   ? "Log allowance now"
                   : "Set allowance schedule"
               }
               aria-label="Log allowance"
-              className="flex flex-1 items-center justify-center rounded-2xl bg-mint text-[#0E1F16] shadow-sm transition-transform hover:brightness-95 active:scale-95"
+              className="flex flex-1 items-center justify-center rounded-2xl bg-mint text-[#0E1F16] shadow-sm transition-transform hover:brightness-95 active:scale-95 disabled:opacity-50"
             >
               <CalendarPlus className="h-5 w-5" />
             </button>
@@ -347,10 +364,13 @@ export function WalletOverviewTab({
             {allowanceAmount > 0 ? (
               <button
                 type="button"
-                onClick={onLogAllowance}
-                className="w-full rounded-2xl bg-white py-2.5 text-xs font-bold text-brand-700 shadow-sm transition-all hover:bg-indigo-50 active:scale-[0.99]"
+                disabled={loggingAllowance}
+                onClick={handleLogAllowanceClick}
+                className="w-full rounded-2xl bg-white py-2.5 text-xs font-bold text-brand-700 shadow-sm transition-all hover:bg-indigo-50 active:scale-[0.99] disabled:opacity-50"
               >
-                Log {summary?.allowanceCycle || "weekly"} allowance now
+                {loggingAllowance
+                  ? "Logging allowance..."
+                  : `Log ${summary?.allowanceCycle || "weekly"} allowance now`}
               </button>
             ) : (
               <button

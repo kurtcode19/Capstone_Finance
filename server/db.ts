@@ -3,8 +3,10 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
+const SCHEMA_VERSION = 2;
+
 let dbClient: Client | null = null;
-let initialized = false;
+let initPromise: Promise<void> | null = null;
 
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -23,7 +25,7 @@ export function getDatabaseUrl(): string {
 
   if (process.env.NODE_ENV === "production") {
     throw new Error(
-      "TURSO_DATABASE_URL is required in production. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in your Render environment variables."
+      "TURSO_DATABASE_URL is required in production. Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in your environment variables."
     );
   }
 
@@ -43,19 +45,27 @@ export function getDb(): Client {
   return dbClient;
 }
 
+export function resetDbForTests(): void {
+  if (dbClient) {
+    dbClient.close();
+    dbClient = null;
+  }
+  initPromise = null;
+}
+
 async function migrateLegacyData(db: Client): Promise<void> {
-  // Check if groups already exist — if so, no legacy migration needed
   const groupsCount = await db.execute("SELECT COUNT(*) AS cnt FROM groups");
   if (Number(groupsCount.rows[0]?.cnt || 0) > 0) return;
 
-  // Check if legacy tables exist
   const tablesRes = await db.execute(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('members', 'transactions', 'projected_expenses', 'settings')"
   );
   const legacyTables = new Set(tablesRes.rows.map((r) => String(r.name)));
   if (!legacyTables.has("members") && !legacyTables.has("transactions")) return;
 
-  const usersRes = await db.execute("SELECT id, email, name FROM users ORDER BY id ASC LIMIT 1");
+  const usersRes = await db.execute(
+    "SELECT id, email, name FROM users ORDER BY id ASC LIMIT 1"
+  );
   if (usersRes.rows.length === 0) return;
 
   const ownerId = Number(usersRes.rows[0].id);
@@ -96,7 +106,6 @@ async function migrateLegacyData(db: Client): Promise<void> {
   });
   const groupId = Number(groupRes.rows[0].id);
 
-  // Add owner as treasurer
   const memberIdMap = new Map<number, number>();
   let ownerAdded = false;
 
@@ -169,12 +178,29 @@ async function migrateLegacyData(db: Client): Promise<void> {
   );
 }
 
-export async function initDb(): Promise<void> {
-  if (initialized) return;
+async function runMigrations(): Promise<void> {
   const db = getDb();
+
+  // Fast path: 1 lightweight query on warm/cold starts when schema is already current
+  try {
+    const meta = await db.execute(
+      "SELECT version FROM _schema_meta WHERE id = 1"
+    );
+    if (meta.rows.length > 0 && Number(meta.rows[0].version) >= SCHEMA_VERSION) {
+      return;
+    }
+  } catch {
+    // Table does not exist yet — proceed with full schema setup
+  }
 
   await db.executeMultiple(`
     PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS _schema_meta (
+      id INTEGER PRIMARY KEY CHECK(id = 1),
+      version INTEGER NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
 
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -209,6 +235,8 @@ export async function initDb(): Promise<void> {
 
     CREATE INDEX IF NOT EXISTS idx_group_members_group_id ON group_members(group_id);
     CREATE INDEX IF NOT EXISTS idx_group_members_user_id ON group_members(user_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_group_members_unique_user
+      ON group_members(group_id, user_id) WHERE user_id IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS group_transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -256,6 +284,7 @@ export async function initDb(): Promise<void> {
     );
 
     CREATE INDEX IF NOT EXISTS idx_personal_tx_user_date ON personal_transactions(user_id, date DESC);
+    CREATE INDEX IF NOT EXISTS idx_personal_tx_linked_group_tx ON personal_transactions(linked_group_tx_id);
 
     CREATE TABLE IF NOT EXISTS savings_goals (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -286,7 +315,6 @@ export async function initDb(): Promise<void> {
     await db.execute("ALTER TABLE users ADD COLUMN next_allowance_date TEXT");
   }
 
-  // Backfill blank user names from email prefix
   await db.execute(`
     UPDATE users
     SET name = substr(email, 1, instr(email, '@') - 1)
@@ -295,7 +323,25 @@ export async function initDb(): Promise<void> {
 
   await migrateLegacyData(db);
 
-  initialized = true;
+  await db.execute({
+    sql: `
+      INSERT INTO _schema_meta (id, version, updated_at)
+      VALUES (1, ?, datetime('now'))
+      ON CONFLICT(id) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at
+    `,
+    args: [SCHEMA_VERSION],
+  });
+}
+
+export async function initDb(): Promise<void> {
+  if (process.env.SKIP_RUNTIME_MIGRATE === "1") return;
+  if (!initPromise) {
+    initPromise = runMigrations().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
 }
 
 export async function checkDbHealth(): Promise<boolean> {

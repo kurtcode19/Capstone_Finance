@@ -68,12 +68,14 @@ export type WalletSummary = {
   ringFencedSavings: number;
   pendingGroupObligations: number;
   daysUntilNextAllowance: number;
+  isAllowanceOverdue?: boolean;
   nextAllowanceDate: string | null;
   allowanceAmount: number;
   allowanceCycle: AllowanceCycle;
   dailySafeToSpend: number;
   categoryBreakdown: { category: string; amount: number }[];
   dailySpendTrend: { date: string; amount: number }[];
+  obligations?: GroupObligation[];
 };
 
 export type ContributeToGroupPayload = {
@@ -120,6 +122,7 @@ export type GroupTransaction = {
   proof_ref: string | null;
   date: string;
   description: string;
+  created_by_user_id?: number | null;
   created_by_email: string | null;
 };
 
@@ -142,7 +145,7 @@ export type GroupStats = {
   fundingGoal: number;
   splitMode: SplitMode;
   periodicDueAmount: number;
-  memberStats: { name: string; total_contribution: number }[];
+  memberStats: { member_id?: number; name: string; total_contribution: number }[];
   categoryBreakdown: { category: string; amount: number }[];
   dailyTrend: { date: string; amount: number }[];
   weeklyTrend: { week: string; amount: number }[];

@@ -16,6 +16,7 @@ import {
 } from "../../types";
 
 export function GroupBudgetTab({
+  isTreasurer,
   expenses,
   currentBalance,
   onAdd,
@@ -23,6 +24,7 @@ export function GroupBudgetTab({
   onBuy,
   onDelete,
 }: {
+  isTreasurer: boolean;
   expenses: ProjectedExpense[];
   currentBalance: number;
   onAdd: (exp: ProjectedExpensePayload) => Promise<void>;
@@ -329,7 +331,7 @@ export function GroupBudgetTab({
                             <CheckCircle2 className="h-3 w-3" />
                             Purchased
                           </span>
-                        ) : (
+                        ) : isTreasurer ? (
                           <button
                             type="button"
                             onClick={() => openBuyModal(exp)}
@@ -338,22 +340,30 @@ export function GroupBudgetTab({
                             <ShoppingCart className="h-3.5 w-3.5" />
                             Buy
                           </button>
+                        ) : (
+                          <span className="rounded-full bg-elevated px-2.5 py-0.5 text-[11px] font-semibold text-muted">
+                            Planned
+                          </span>
                         )}
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
+                            aria-label={`Edit ${exp.name}`}
                             onClick={() => startEdit(exp)}
                             className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-ink"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(exp)}
-                            className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {isTreasurer && (
+                            <button
+                              type="button"
+                              aria-label={`Remove ${exp.name}`}
+                              onClick={() => setDeleteTarget(exp)}
+                              className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -426,7 +436,7 @@ export function GroupBudgetTab({
                           </td>
                           <td className="whitespace-nowrap py-3.5 pl-4 text-right">
                             <div className="inline-flex items-center gap-1">
-                              {!exp.purchased && (
+                              {!exp.purchased && isTreasurer && (
                                 <button
                                   type="button"
                                   onClick={() => openBuyModal(exp)}
@@ -438,18 +448,22 @@ export function GroupBudgetTab({
                               )}
                               <button
                                 type="button"
+                                aria-label={`Edit ${exp.name}`}
                                 onClick={() => startEdit(exp)}
                                 className="rounded-lg p-1.5 text-muted hover:bg-elevated hover:text-ink"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(exp)}
-                                className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                              {isTreasurer && (
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${exp.name}`}
+                                  onClick={() => setDeleteTarget(exp)}
+                                  className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

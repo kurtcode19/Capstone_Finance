@@ -1,38 +1,23 @@
 <div align="center">
 
-# 💰 Capstone Finance
+# Capstone Finance
 
-**A modern group finance, contribution, and budgeting tracker built for capstone project teams.**
+**Personal student wallet and shared capstone project treasury tracker in Philippine Pesos (`₱`).**
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-4-000000?style=for-the-badge&logo=express&logoColor=white)
 ![Turso](https://img.shields.io/badge/Turso-libSQL-4FF8D2?style=for-the-badge&logo=turso&logoColor=black)
-![Render](https://img.shields.io/badge/Render-Web_Service-46E3B7?style=for-the-badge&logo=render&logoColor=black)
+![Vercel](https://img.shields.io/badge/Vercel-Ready-000000?style=for-the-badge&logo=vercel&logoColor=white)
 
 </div>
 
 ---
 
-## ✨ Overview
+## Overview
 
-**Capstone Finance** helps student and capstone teams transparently manage shared project funds in Philippine Pesos (`₱`). Track member contributions, record hardware and project expenses, monitor progress toward a shared funding goal, and plan projected component costs — all backed by an **always-on Turso (libSQL)** database that never sleeps.
-
----
-
-## Project Highlights
-
-| | |
-| :--- | :--- |
-| **Role** | Full-Stack Developer |
-| **Category** | Web Application · Group Finance & Budgeting Tracker |
-| **Core Stack** | React 19, TypeScript, Tailwind CSS v4, Node.js, Express 4, Turso (libSQL), Recharts, JWT |
-| **Engineering Focus** | Persistent zero-sleep libSQL storage with HTTP-only JWT authentication & server validation |
-
-- **Transparent Shared Fund Tracking (₱)**: Real-time balance, editable funding goals, per-member contribution totals, and interactive growth charts.
-- **Audit-Ready Ledger & Budgeting**: Searchable contribution/expense ledger with one-click CSV export and a component budget planner comparing current balance against projected costs.
-- **Always-On Deployment**: Auto-initializing Turso (libSQL) in production (with automatic local SQLite fallback in dev) and signed HTTP-only JWT cookie authentication.
+**Capstone Finance** combines a **Personal Student Wallet** (Cash, GCash, Maya, Bank, daily safe-to-spend pacing, and ring-fenced savings pockets) with **Multi-Tenant Group Project Treasuries** (invite codes, treasurer verification queues, searchable CSV-exportable ledgers, and Bill of Materials planning)—backed by **Turso (libSQL)** and deployable at **$0 cost** on **Vercel** (recommended, zero 15-minute container sleep) or **Render**.
 
 ---
 
@@ -44,145 +29,110 @@
 
 ---
 
-## 🚀 Key Features
+## Key Features
 
-- **📊 Interactive Dashboard**
-  - Live **Total Balance**, **Contributions**, **Expenses**, and **Goal Progress** cards.
-  - **Editable Funding Goal** persisted in the database (update directly from the dashboard).
-  - **Member Contributions Chart** with Total vs. Stacked Daily views.
-  - **Growth Trend Chart** across Day, Week, and Month timeframes.
-  - **Quick Add Transaction** form for recording contributions and expenses on the spot.
-- **👥 Member Management**
-  - Add/remove team members and view per-member contribution totals.
-  - Filterable and sortable **Detailed Contribution Ledger** per member.
-- **📜 Searchable Transaction Ledger**
-  - Search by description, member, date, or creator email.
-  - Filter by **All**, **Contributions**, or **Expenses**.
-  - One-click **CSV Export** for reports, liquidation, and documentation.
-- **🧮 Project Budgeting & Components**
-  - Plan capstone hardware/software components with estimated prices and reference links.
-  - Live **Current Balance vs. Total Projected** summary showing your **Projected Surplus** or **Funding Gap**.
-- **🔒 Built-In Authentication & Security**
-  - Email/password registration and login powered by Node `crypto.scrypt` password hashing and signed HTTP-only JWT cookies.
-  - All `/api/*` data endpoints are authenticated and server-validated (including safe `http://` / `https://` URL checks).
-- **⚡ Always-On & Render-Ready**
-  - Uses **Turso (libSQL)** — no 7-day inactivity pauses.
-  - Auto-initializes database tables and indexes on startup (zero manual SQL migrations).
-  - Includes a `/api/health` endpoint, dynamic `PORT` binding, production-only static serving (Vite is only loaded in dev), and a `render.yaml` Blueprint.
+- **Personal Wallet (`My Wallet`)**
+  - **Daily Safe-to-Spend**: Automatically subtracts ring-fenced Savings Pockets and unpaid Group Dues, paced to your next allowance date (Philippine Time `Asia/Manila`).
+  - **Multi-Wallet Balances**: Track Cash, GCash, Maya, and Bank separately.
+  - **One-Click Allowance & Savings Pockets**: Log recurring allowances and protect savings targets.
+  - **Group Obligations & Atomic Transfers**: Pay any group from your personal wallet—deducting your wallet and crediting the group ledger in a single atomic database transaction.
+- **Shared Group Projects (Multi-Tenant)**
+  - **6-Character Invite Codes & Roles**: Create groups (`equal_goal` or `fixed_periodic` dues) as Treasurer and invite teammates.
+  - **Treasurer Verification Queue**: Member-submitted contributions start as `pending` until verified; rejecting a pending contribution atomically refunds the member's personal wallet.
+  - **Audit-Ready Ledger & Safe CSV Export**: Filter by type, category, or search term and export formula-safe CSV reports.
+  - **Bill of Materials (BOM) Planner**: Track component unit prices, quantities, supplier links, and projected surplus/funding gap, with one-click purchase-to-expense logging.
+- **Security & Performance**
+  - Async `crypto.scrypt` password hashing with timing-equalized login, HTTP-only `SameSite=Lax` JWT cookies, same-origin mutation protection, rate limiting, security headers, and strict group/role authorization.
+  - Code-split Vite frontend with immutable asset caching and build-time schema migrations.
 
 ---
 
-## 🛠️ Tech Stack
-
-| Layer | Technology |
-| :--- | :--- |
-| **Frontend** | React 19, TypeScript, Tailwind CSS v4, Recharts, Motion, Lucide Icons, date-fns |
-| **Backend** | Node.js (20+), Express 4, `tsx`, `cookie-parser`, `jsonwebtoken` |
-| **Database** | Turso (`@libsql/client`) in production · Automatic local SQLite (`data/local.db`) in development |
-| **Deployment** | Render Web Service (`render.yaml` Blueprint) |
-
----
-
-## 📁 Project Structure
+## Project Structure
 
 ```text
 Capstone_Finance/
-├── server.ts                  # Express app, API routes, health check, static/Vite serving
+├── api/
+│   └── index.ts                  # Vercel Serverless Function entrypoint (Express)
+├── scripts/
+│   └── migrate.ts                # Build-time Turso/SQLite schema migration runner
+├── server.ts                     # Local dev (Vite HMR) & Render Node production server
 ├── server/
-│   ├── db.ts                  # Turso/libSQL client, auto schema initialization, health check
-│   └── auth.ts                # scrypt password hashing, JWT cookie helpers, requireAuth middleware
+│   ├── app.ts                    # Shared Express app, auth, security middleware & routes
+│   ├── auth.ts                   # Async scrypt hashing, JWT cookie helpers, rate limiter
+│   ├── db.ts                     # Turso/libSQL client, versioned schema init, health check
+│   ├── validators.ts             # Date, URL, PHT timezone & money rounding helpers
+│   └── routes/
+│       ├── wallet.ts             # Personal wallet, savings goals, obligations & transfers
+│       └── groups.ts             # Multi-tenant groups, members, ledger, verification & BOM
 ├── src/
-│   ├── App.tsx                # Top-level app layout, navigation, auth & data state
-│   ├── types.ts               # Shared TypeScript interfaces
-│   ├── lib/api.ts             # Typed fetch client with cookie credentials
+│   ├── App.tsx                   # Lazy-loaded shell, routing, theme & workspace switcher
+│   ├── types.ts                  # Shared TypeScript interfaces
+│   ├── lib/api.ts                # Typed fetch client
 │   └── components/
-│       ├── AuthScreen.tsx     # Sign in & account creation screen
-│       ├── DashboardTab.tsx   # KPIs, editable goal, charts, quick-add form
-│       ├── MembersTab.tsx     # Member roster, totals & contribution ledger
-│       ├── LedgerTab.tsx      # Searchable/filterable ledger + CSV export
-│       ├── BudgetTab.tsx      # Projected components + surplus/funding gap tracker
-│       └── ui.tsx             # Reusable navigation, segmented controls & stat cards
-├── render.yaml                # Render Blueprint for one-click/reproducible deploys
-└── .env.example               # Environment variable template
+│       ├── AuthScreen.tsx        # Sign in & account registration
+│       ├── ErrorBoundary.tsx     # Top-level crash recovery boundary
+│       ├── ui.tsx                # Shared modal, confirm dialog, progress ring, formatters
+│       ├── wallet/               # WalletOverviewTab, Transactions, Pockets, Obligations
+│       ├── group/                # GroupOverviewTab, Ledger, Budget (BOM), Members
+│       └── modals/               # QuickAdd, CreateJoinGroup, ProfileSettings, Tutorial
+├── tests/
+│   └── api.test.ts               # Built-in node:test API security & integrity test suite
+├── vercel.json                   # Zero-sleep Vercel deployment config (recommended)
+└── render.yaml                   # Optimized Render Blueprint (Singapore region)
 ```
 
 ---
 
-## 🔌 API Overview
-
-| Endpoint | Auth | Description |
-| :--- | :---: | :--- |
-| `GET /api/health` | Public | Server & database connectivity health check |
-| `POST /api/auth/register` | Public | Create account & set HTTP-only session cookie |
-| `POST /api/auth/login` | Public | Authenticate & set HTTP-only session cookie |
-| `POST /api/auth/logout` | Public | Clear session cookie |
-| `GET /api/auth/me` | Public | Return currently signed-in user (or `null`) |
-| `GET / POST / DELETE /api/members` | Required | Manage group members |
-| `GET / POST / DELETE /api/transactions` | Required | Manage contributions and expenses |
-| `GET / POST / DELETE /api/projected-expenses` | Required | Manage projected component costs |
-| `GET /api/stats` | Required | Aggregated totals, trends, and member breakdowns |
-| `PUT /api/settings/monthly-goal` | Required | Update the team's funding goal |
-
----
-
-## 💻 Local Development
+## Local Development
 
 **Prerequisites:** Node.js `>= 20`
 
-No external database setup is needed locally — if `TURSO_DATABASE_URL` is omitted, the server automatically creates and uses a local SQLite database at `data/local.db`.
+No external database is needed locally—if `TURSO_DATABASE_URL` is omitted, the server automatically creates and uses `data/local.db` (SQLite).
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Start the dev server (Express + Vite HMR)
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), create an account, and start tracking!
+Open [http://localhost:3000](http://localhost:3000).
 
 ### Available Scripts
 
 ```bash
-npm run dev      # Start Express + Vite dev server on http://localhost:3000
-npm run build    # Build production frontend bundle to dist/
-npm start        # Run production server (serves dist/ + API)
-npm run lint     # Type-check with TypeScript (tsc --noEmit)
+npm run dev          # Start Express + Vite HMR dev server on http://localhost:3000
+npm run build        # Build Vite frontend + esbuild-bundled dist/server.js
+npm run build:vercel # Build Vite frontend + run Turso schema migration
+npm run db:migrate   # Run idempotent schema migrations
+npm start            # Run compiled production server (node dist/server.js)
+npm run lint         # TypeScript check (tsc --noEmit)
+npm test             # Run API security & financial integrity tests
 ```
 
 ---
 
-## 🗄️ Setting Up Turso (Free, Always-On Database)
+## Free, Fast Production Deployment
 
-Turso's free tier **never pauses** due to inactivity and connects cleanly over HTTP/libSQL from Render.
+### Option 1: Vercel Hobby (Recommended — $0, Instant CDN, No 15-Min Container Sleep)
 
-```bash
-# Install the Turso CLI
-curl -sSfL https://get.tur.so/install.sh | bash
+This repository includes [`vercel.json`](./vercel.json) and [`api/index.ts`](./api/index.ts). The React SPA is served globally from Vercel's CDN while `/api/*` runs as a same-origin Node.js Serverless Function connected to Turso.
 
-# Authenticate and create your database
-turso auth login
-turso db create capstone-finance
-
-# Get your connection URL and auth token
-turso db show capstone-finance --url
-turso db tokens create capstone-finance
-```
-
----
-
-## ☁️ Deploying to Render
-
-This repository includes a [`render.yaml`](./render.yaml) Blueprint.
-
-1. Connect this repository in the **Render Dashboard** as a **Web Service** (or via **Blueprints**).
-2. Configure the following **Environment Variables**:
-   - `NODE_ENV` = `production`
+1. Create a free **Turso** database in the **Singapore (`sin`)** region (closest to the Philippines):
+   ```bash
+   turso db create capstone-finance --location sin
+   turso db show capstone-finance --url
+   turso db tokens create capstone-finance
+   ```
+2. Import this GitHub repository on [vercel.com](https://vercel.com) (Hobby plan — free, no credit card).
+3. Add these **Environment Variables** in Vercel Project Settings:
    - `TURSO_DATABASE_URL` = `libsql://<your-db>.turso.io`
    - `TURSO_AUTH_TOKEN` = `<your-turso-auth-token>`
-   - `JWT_SECRET` = `<any 32+ character random string>` *(auto-generated if using Blueprint)*
-3. Verify service settings:
-   - **Build Command:** `npm install --include=dev && npm run build`
-   - **Start Command:** `npm start`
-   - **Health Check Path:** `/api/health`
-4. **Tip for Render's Free Tier:** Turso never sleeps, so your data stays warm. If you use Render's free Web Service tier (which spins down after 15 minutes of inactivity), you can point a free uptime monitor (e.g., UptimeRobot or cron-job.org) at `https://<your-service>.onrender.com/api/health` every 10–14 minutes to avoid cold starts.
+   - `JWT_SECRET` = `<random 32+ character string>`
+   - `SKIP_RUNTIME_MIGRATE` = `1` *(optional — migrations already run during `build:vercel`)*
+4. Deploy! Static assets load instantly from CDN and API routes stay on the exact same domain for HTTP-only cookies.
+
+### Option 2: Render Free Web Service (Optimized — $0)
+
+This repository also includes an optimized [`render.yaml`](./render.yaml) configured for the **Singapore** region, pre-compiled `dist/server.js` (no `tsx` runtime overhead), build-time migrations, and a 0-DB `/api/ping` health endpoint.
+
+1. Deploy via Render Blueprints and set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (use a Turso Singapore DB to match Render's Singapore region).
+2. *(Optional)* Point a free pinger such as [cron-job.org](https://cron-job.org) at `https://<your-service>.onrender.com/api/ping` every 10–14 minutes during active hours to avoid Render Free's 15-minute spin-down.

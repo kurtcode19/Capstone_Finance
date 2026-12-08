@@ -236,8 +236,9 @@ export function AuthScreen({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="field-input"
-                placeholder="Minimum 6 characters"
-                minLength={6}
+                placeholder={isLogin ? "Enter your password" : "Minimum 8 characters"}
+                minLength={isLogin ? 6 : 8}
+                maxLength={128}
                 autoComplete={isLogin ? "current-password" : "new-password"}
                 required
               />

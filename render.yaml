@@ -2,13 +2,16 @@ services:
   - type: web
     name: capstone-finance
     runtime: node
+    region: singapore
     plan: free
-    buildCommand: npm install --include=dev && npm run build
+    buildCommand: npm install --include=dev && npm run build && npm run db:migrate
     startCommand: npm start
-    healthCheckPath: /api/health
+    healthCheckPath: /api/ping
     envVars:
       - key: NODE_ENV
         value: production
+      - key: SKIP_RUNTIME_MIGRATE
+        value: "1"
       - key: TURSO_DATABASE_URL
         sync: false
       - key: TURSO_AUTH_TOKEN

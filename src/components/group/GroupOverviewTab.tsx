@@ -37,6 +37,7 @@ const CHART_COLORS = ["#76E5A6", "#7C82F6", "#F4E878", "#F97316", "#38BDF8"];
 
 export function GroupOverviewTab({
   group,
+  currentUserId,
   theme,
   stats,
   members,
@@ -47,6 +48,7 @@ export function GroupOverviewTab({
   onUpdateGoal,
 }: {
   group: GroupSummary;
+  currentUserId: number;
   theme: "dark" | "light";
   stats: GroupStats | null;
   members: GroupMember[];
@@ -552,11 +554,18 @@ export function GroupOverviewTab({
             </div>
           ) : (
             <div className="space-y-2">
-              {recentTransactions.map((t) => (
+              {recentTransactions.map((t) => {
+                const canModify =
+                  isTreasurer ||
+                  (t.status === "pending" &&
+                    t.created_by_user_id === currentUserId);
+                return (
                 <div
                   key={t.id}
-                  onClick={() => onEditTransaction(t)}
-                  className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-elevated/55 px-3.5 py-3 transition-colors hover:bg-elevated"
+                  onClick={() => canModify && onEditTransaction(t)}
+                  className={`flex items-center justify-between gap-3 rounded-2xl bg-elevated/55 px-3.5 py-3 transition-colors ${
+                    canModify ? "cursor-pointer hover:bg-elevated" : ""
+                  }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span
@@ -606,7 +615,8 @@ export function GroupOverviewTab({
                     {formatPeso(t.amount)}
                   </span>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

@@ -27,6 +27,7 @@ export function QuickAddModal({
   open,
   onClose,
   scope,
+  currentUserId,
   activeGroup,
   groups,
   groupMembers,
@@ -40,6 +41,7 @@ export function QuickAddModal({
   open: boolean;
   onClose: () => void;
   scope: "personal" | "group";
+  currentUserId: number;
   activeGroup: GroupSummary | null;
   groups: GroupSummary[];
   groupMembers: GroupMember[];
@@ -78,6 +80,8 @@ export function QuickAddModal({
   const [submitting, setSubmitting] = useState(false);
 
   const isEditing = Boolean(editingPersonal || editingGroup);
+  const isGroupTreasurer = activeGroup?.role === "treasurer";
+  const selfGroupMember = groupMembers.find((m) => m.user_id === currentUserId);
 
   useEffect(() => {
     if (!open) return;
@@ -128,10 +132,21 @@ export function QuickAddModal({
     } else {
       setGroupType("contribution");
       setAmount("");
-      setMemberId("");
+      setMemberId(
+        !isGroupTreasurer && selfGroupMember ? String(selfGroupMember.id) : ""
+      );
       setCategory(CONTRIBUTION_CATEGORIES[0]);
     }
-  }, [open, scope, editingPersonal, editingGroup, preset, groups]);
+  }, [
+    open,
+    scope,
+    editingPersonal,
+    editingGroup,
+    preset,
+    groups,
+    isGroupTreasurer,
+    selfGroupMember,
+  ]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -283,7 +298,7 @@ export function QuickAddModal({
           </div>
         )}
 
-        {scope === "group" && (
+        {scope === "group" && isGroupTreasurer && (
           <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-elevated p-1">
             <button
               type="button"
@@ -452,7 +467,8 @@ export function QuickAddModal({
                   <select
                     value={memberId}
                     onChange={(e) => setMemberId(e.target.value)}
-                    className="field-input"
+                    disabled={!isGroupTreasurer && Boolean(selfGroupMember)}
+                    className="field-input disabled:opacity-75"
                     required
                   >
                     <option value="">Select member</option>
