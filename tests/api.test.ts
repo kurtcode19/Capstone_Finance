@@ -11,8 +11,8 @@ process.env.TURSO_DATABASE_URL = `file:${path.join(tempDir, "test.db")}`;
 process.env.JWT_SECRET = "test-secret-at-least-16-characters-long";
 process.env.DISABLE_RATE_LIMIT = "1";
 
-const { createApp } = await import("../server/app");
-const { resetDbForTests } = await import("../server/db");
+const { createApp } = await import("../server/app.js");
+const { resetDbForTests } = await import("../server/db.js");
 
 let server: Server;
 let baseUrl = "";

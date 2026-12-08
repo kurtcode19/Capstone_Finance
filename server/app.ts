@@ -1,6 +1,6 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import cookieParser from "cookie-parser";
-import { getDb, initDb, checkDbHealth } from "./db";
+import { getDb, initDb, checkDbHealth } from "./db.js";
 import {
   hashPassword,
   verifyPassword,
@@ -13,15 +13,15 @@ import {
   AUTH_COOKIE_NAME,
   MAX_PASSWORD_LENGTH,
   type AuthenticatedRequest,
-} from "./auth";
+} from "./auth.js";
 import {
   EMAIL_REGEX,
   isValidDateStr,
   roundMoney,
   VALID_CYCLES,
-} from "./validators";
-import { walletRouter } from "./routes/wallet";
-import { groupsRouter } from "./routes/groups";
+} from "./validators.js";
+import { walletRouter } from "./routes/wallet.js";
+import { groupsRouter } from "./routes/groups.js";
 
 async function fetchUserProfile(userId: number) {
   const db = getDb();

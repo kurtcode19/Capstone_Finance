@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import { initDb } from "../server/db";
+import { initDb } from "../server/db.js";
 
 dotenv.config();
 

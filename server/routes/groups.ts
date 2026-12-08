@@ -6,12 +6,12 @@ import {
   startOfMonth,
   startOfWeek,
 } from "date-fns";
-import { generateInviteCode, getDb } from "../db";
+import { generateInviteCode, getDb } from "../db.js";
 import {
   createRateLimiter,
   requireAuth,
   type AuthenticatedRequest,
-} from "../auth";
+} from "../auth.js";
 import {
   getTodayInManila,
   isSafeHttpUrl,
@@ -19,7 +19,7 @@ import {
   parsePositiveId,
   roundMoney,
   VALID_SPLIT_MODES,
-} from "../validators";
+} from "../validators.js";
 
 export const groupsRouter = Router();
 groupsRouter.use(requireAuth);

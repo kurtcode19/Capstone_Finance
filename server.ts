@@ -2,8 +2,8 @@ import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import { createApp } from "./server/app";
-import { initDb } from "./server/db";
+import { createApp } from "./server/app.js";
+import { initDb } from "./server/db.js";
 
 dotenv.config();
 

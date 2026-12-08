@@ -7,15 +7,15 @@ import {
   isValid,
   parseISO,
 } from "date-fns";
-import { getDb } from "../db";
-import { requireAuth, type AuthenticatedRequest } from "../auth";
+import { getDb } from "../db.js";
+import { requireAuth, type AuthenticatedRequest } from "../auth.js";
 import {
   getTodayInManila,
   isValidDateStr,
   parsePositiveId,
   roundMoney,
   VALID_WALLETS,
-} from "../validators";
+} from "../validators.js";
 
 export const walletRouter = Router();
 walletRouter.use(requireAuth);
