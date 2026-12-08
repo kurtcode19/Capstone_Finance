@@ -197,10 +197,14 @@ export function AuthScreen({
           >
             {!isLogin && (
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted">
+                <label
+                  htmlFor="auth-full-name"
+                  className="text-xs font-semibold text-muted"
+                >
                   Full name
                 </label>
                 <input
+                  id="auth-full-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -213,10 +217,14 @@ export function AuthScreen({
             )}
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted">
+              <label
+                htmlFor="auth-email"
+                className="text-xs font-semibold text-muted"
+              >
                 Email address
               </label>
               <input
+                id="auth-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -228,10 +236,14 @@ export function AuthScreen({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted">
+              <label
+                htmlFor="auth-password"
+                className="text-xs font-semibold text-muted"
+              >
                 Password
               </label>
               <input
+                id="auth-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

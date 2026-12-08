@@ -17,8 +17,18 @@ export function getTodayInManila(): string {
   return MANILA_DATE_FORMATTER.format(new Date());
 }
 
+/** Convert peso float into exact integer centavos to avoid IEEE-754 drift. */
+export function toCentavos(pesos: number): number {
+  return Math.round((pesos + Number.EPSILON) * 100);
+}
+
+/** Convert integer centavos back to a clean 2-decimal peso number. */
+export function fromCentavos(centavos: number): number {
+  return Math.round(centavos) / 100;
+}
+
 export function roundMoney(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  return fromCentavos(toCentavos(value));
 }
 
 export function isValidDateStr(raw: string): boolean {
@@ -38,4 +48,27 @@ export function isSafeHttpUrl(raw: string): boolean {
 export function parsePositiveId(raw: unknown): number | null {
   const id = Number(raw);
   return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export function parsePagination(query: Record<string, unknown>): {
+  limit: number | null;
+  offset: number;
+} {
+  const rawLimit = query.limit;
+  const rawOffset = query.offset;
+  let limit: number | null = null;
+  if (rawLimit !== undefined && rawLimit !== "") {
+    const parsed = Number(rawLimit);
+    if (Number.isInteger(parsed) && parsed > 0) {
+      limit = Math.min(500, parsed);
+    }
+  }
+  let offset = 0;
+  if (rawOffset !== undefined && rawOffset !== "") {
+    const parsed = Number(rawOffset);
+    if (Number.isInteger(parsed) && parsed >= 0) {
+      offset = parsed;
+    }
+  }
+  return { limit, offset };
 }

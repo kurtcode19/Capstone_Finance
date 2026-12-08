@@ -14,11 +14,12 @@ import {
   type GroupTransactionPayload,
   type PersonalTransaction,
   type PersonalTransactionPayload,
+  type WalletTransferPayload,
   type WalletType,
 } from "../../types";
 
 export type QuickAddPreset = {
-  mode?: "expense" | "allowance" | "pay_group";
+  mode?: "expense" | "allowance" | "move" | "pay_group";
   groupId?: number;
   amount?: number;
 };
@@ -35,6 +36,7 @@ export function QuickAddModal({
   editingGroup,
   preset,
   onSavePersonal,
+  onTransferWallet,
   onContributeToGroup,
   onSaveGroup,
 }: {
@@ -52,6 +54,7 @@ export function QuickAddModal({
     payload: PersonalTransactionPayload,
     editId?: number
   ) => Promise<void>;
+  onTransferWallet: (payload: WalletTransferPayload) => Promise<void>;
   onContributeToGroup: (payload: ContributeToGroupPayload) => Promise<void>;
   onSaveGroup: (
     payload: GroupTransactionPayload,
@@ -60,9 +63,10 @@ export function QuickAddModal({
 }) {
   // Personal state
   const [personalMode, setPersonalMode] = useState<
-    "expense" | "allowance" | "pay_group"
+    "expense" | "allowance" | "move" | "pay_group"
   >("expense");
   const [wallet, setWallet] = useState<WalletType>("cash");
+  const [toWallet, setToWallet] = useState<WalletType>("gcash");
   const [targetGroupId, setTargetGroupId] = useState<string>("");
   const [proofRef, setProofRef] = useState("");
 
@@ -119,6 +123,7 @@ export function QuickAddModal({
       setPersonalMode(nextMode);
       setAmount(preset?.amount ? String(preset.amount) : "");
       setWallet(nextMode === "pay_group" ? "gcash" : "cash");
+      setToWallet("gcash");
       setCategory(
         nextMode === "allowance" ? "Allowance" : PERSONAL_EXPENSE_CATEGORIES[0]
       );
@@ -156,7 +161,16 @@ export function QuickAddModal({
     setSubmitting(true);
     try {
       if (scope === "personal") {
-        if (personalMode === "pay_group" && !editingPersonal) {
+        if (personalMode === "move" && !editingPersonal) {
+          if (wallet === toWallet) return;
+          await onTransferWallet({
+            from_wallet: wallet,
+            to_wallet: toWallet,
+            amount: parsedAmount,
+            date,
+            note: note.trim(),
+          });
+        } else if (personalMode === "pay_group" && !editingPersonal) {
           const gid = parseInt(targetGroupId, 10);
           if (!gid) return;
           await onContributeToGroup({
@@ -219,7 +233,9 @@ export function QuickAddModal({
     : scope === "personal"
       ? personalMode === "pay_group"
         ? "Pay group contribution"
-        : "Record personal transaction"
+        : personalMode === "move"
+          ? "Move funds between wallets"
+          : "Record personal transaction"
       : "Record group transaction";
 
   return (
@@ -250,7 +266,7 @@ export function QuickAddModal({
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Mode Switcher */}
         {scope === "personal" && !editingPersonal && (
-          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-elevated p-1">
+          <div className="grid grid-cols-4 gap-1 rounded-2xl bg-elevated p-1">
             <button
               type="button"
               onClick={() => {
@@ -282,6 +298,21 @@ export function QuickAddModal({
             <button
               type="button"
               onClick={() => {
+                setPersonalMode("move");
+                setWallet("cash");
+                setToWallet("gcash");
+              }}
+              className={`rounded-xl py-2 text-xs font-bold transition-all ${
+                personalMode === "move"
+                  ? "bg-butter text-[#141625] shadow-sm"
+                  : "text-muted hover:text-ink"
+              }`}
+            >
+              Move
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 setPersonalMode("pay_group");
                 setWallet("gcash");
               }}
@@ -293,7 +324,7 @@ export function QuickAddModal({
               }`}
             >
               <ArrowRightLeft className="h-3 w-3" />
-              Pay group
+              Group
             </button>
           </div>
         )}
@@ -370,12 +401,23 @@ export function QuickAddModal({
           <>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted">
-                  Payment wallet
+                <label
+                  htmlFor="qa-wallet"
+                  className="text-xs font-semibold text-muted"
+                >
+                  {personalMode === "move" ? "From wallet" : "Payment wallet"}
                 </label>
                 <select
+                  id="qa-wallet"
                   value={wallet}
-                  onChange={(e) => setWallet(e.target.value as WalletType)}
+                  onChange={(e) => {
+                    const next = e.target.value as WalletType;
+                    setWallet(next);
+                    if (personalMode === "move" && next === toWallet) {
+                      const alt = WALLET_OPTIONS.find((w) => w.value !== next);
+                      if (alt) setToWallet(alt.value);
+                    }
+                  }}
                   className="field-input"
                 >
                   {WALLET_OPTIONS.map((w) => (
@@ -386,7 +428,30 @@ export function QuickAddModal({
                 </select>
               </div>
 
-              {personalMode === "pay_group" ? (
+              {personalMode === "move" ? (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="qa-to-wallet"
+                    className="text-xs font-semibold text-muted"
+                  >
+                    To wallet
+                  </label>
+                  <select
+                    id="qa-to-wallet"
+                    value={toWallet}
+                    onChange={(e) => setToWallet(e.target.value as WalletType)}
+                    className="field-input"
+                  >
+                    {WALLET_OPTIONS.filter((w) => w.value !== wallet).map(
+                      (w) => (
+                        <option key={w.value} value={w.value}>
+                          {w.label}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+              ) : personalMode === "pay_group" ? (
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-muted">
                     Destination group
@@ -571,7 +636,9 @@ export function QuickAddModal({
                 ? "Save changes"
                 : scope === "personal" && personalMode === "pay_group"
                   ? "Transfer to group"
-                  : "Record transaction"}
+                  : scope === "personal" && personalMode === "move"
+                    ? "Move funds"
+                    : "Record transaction"}
           </button>
         </div>
       </form>

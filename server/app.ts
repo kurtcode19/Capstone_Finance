@@ -26,7 +26,7 @@ import { groupsRouter } from "./routes/groups.js";
 async function fetchUserProfile(userId: number) {
   const db = getDb();
   const res = await db.execute({
-    sql: "SELECT id, email, name, allowance_amount, allowance_cycle, next_allowance_date FROM users WHERE id = ?",
+    sql: "SELECT id, email, name, allowance_amount, allowance_cycle, next_allowance_date, token_version FROM users WHERE id = ?",
     args: [userId],
   });
   if (res.rows.length === 0) return null;
@@ -42,7 +42,13 @@ async function fetchUserProfile(userId: number) {
       | "monthly",
     next_allowance_date:
       r.next_allowance_date === null ? null : String(r.next_allowance_date),
+    token_version: Number(r.token_version ?? 1),
   };
+}
+
+function toPublicUser(profile: NonNullable<Awaited<ReturnType<typeof fetchUserProfile>>>) {
+  const { token_version: _tv, ...publicUser } = profile;
+  return publicUser;
 }
 
 function securityHeaders(_req: Request, res: Response, next: NextFunction): void {
@@ -170,11 +176,11 @@ export function createApp() {
     }
     try {
       const profile = await fetchUserProfile(authUser.id);
-      if (!profile) {
+      if (!profile || profile.token_version !== authUser.tokenVersion) {
         clearAuthCookie(res);
         return res.json({ user: null });
       }
-      res.json({ user: profile });
+      res.json({ user: toPublicUser(profile) });
     } catch {
       res.status(500).json({ error: "Failed to load user session." });
     }
@@ -227,9 +233,9 @@ export function createApp() {
       });
 
       const userId = Number(inserted.rows[0].id);
-      setAuthCookie(res, { id: userId, email: rawEmail });
+      setAuthCookie(res, { id: userId, email: rawEmail, tokenVersion: 1 });
       const profile = await fetchUserProfile(userId);
-      res.status(201).json({ user: profile });
+      res.status(201).json({ user: profile ? toPublicUser(profile) : null });
     } catch (err: unknown) {
       const msg = String((err as Error)?.message || "");
       if (msg.toLowerCase().includes("unique")) {
@@ -262,7 +268,7 @@ export function createApp() {
     try {
       const db = getDb();
       const result = await db.execute({
-        sql: "SELECT id, email, password_hash FROM users WHERE email = ?",
+        sql: "SELECT id, email, password_hash, token_version FROM users WHERE email = ?",
         args: [rawEmail],
       });
 
@@ -279,9 +285,10 @@ export function createApp() {
       }
 
       const userId = Number(row.id);
-      setAuthCookie(res, { id: userId, email: String(row.email) });
+      const tokenVersion = Number(row.token_version ?? 1);
+      setAuthCookie(res, { id: userId, email: String(row.email), tokenVersion });
       const profile = await fetchUserProfile(userId);
-      res.json({ user: profile });
+      res.json({ user: profile ? toPublicUser(profile) : null });
     } catch (err: unknown) {
       console.error("Login error:", err);
       res.status(500).json({ error: "Failed to sign in." });
@@ -292,6 +299,99 @@ export function createApp() {
     clearAuthCookie(res);
     res.json({ success: true });
   });
+
+  app.post(
+    "/api/auth/logout-all",
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const db = getDb();
+        await db.execute({
+          sql: "UPDATE users SET token_version = COALESCE(token_version, 1) + 1 WHERE id = ?",
+          args: [req.user!.id],
+        });
+        clearAuthCookie(res);
+        res.json({ success: true });
+      } catch (err: unknown) {
+        console.error("Logout all error:", err);
+        res.status(500).json({ error: "Failed to sign out all devices." });
+      }
+    }
+  );
+
+  app.post(
+    "/api/auth/change-password",
+    requireAuth,
+    authRateLimiter,
+    async (req: AuthenticatedRequest, res) => {
+      const currentPassword =
+        typeof req.body?.currentPassword === "string"
+          ? req.body.currentPassword
+          : "";
+      const newPassword =
+        typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+
+      if (!currentPassword || !newPassword) {
+        return res
+          .status(400)
+          .json({ error: "Current and new passwords are required." });
+      }
+      if (newPassword.length < 8) {
+        return res
+          .status(400)
+          .json({ error: "New password must be at least 8 characters." });
+      }
+      if (newPassword.length > MAX_PASSWORD_LENGTH) {
+        return res.status(400).json({
+          error: `Password cannot exceed ${MAX_PASSWORD_LENGTH} characters.`,
+        });
+      }
+      if (currentPassword === newPassword) {
+        return res.status(400).json({
+          error: "New password must be different from your current password.",
+        });
+      }
+
+      try {
+        const db = getDb();
+        const userRes = await db.execute({
+          sql: "SELECT id, email, password_hash, token_version FROM users WHERE id = ?",
+          args: [req.user!.id],
+        });
+        if (userRes.rows.length === 0) {
+          return res.status(404).json({ error: "User not found." });
+        }
+
+        const row = userRes.rows[0];
+        const valid = await verifyPassword(
+          currentPassword,
+          String(row.password_hash)
+        );
+        if (!valid) {
+          return res
+            .status(401)
+            .json({ error: "Current password is incorrect." });
+        }
+
+        const newHash = await hashPassword(newPassword);
+        const nextVersion = Number(row.token_version ?? 1) + 1;
+        await db.execute({
+          sql: "UPDATE users SET password_hash = ?, token_version = ? WHERE id = ?",
+          args: [newHash, nextVersion, req.user!.id],
+        });
+
+        setAuthCookie(res, {
+          id: req.user!.id,
+          email: String(row.email),
+          tokenVersion: nextVersion,
+        });
+        res.json({ success: true });
+      } catch (err: unknown) {
+        console.error("Change password error:", err);
+        res.status(500).json({ error: "Failed to update password." });
+      }
+    }
+  );
 
   app.patch(
     "/api/auth/profile",
@@ -345,7 +445,7 @@ export function createApp() {
         });
 
         const updated = await fetchUserProfile(userId);
-        res.json({ user: updated });
+        res.json({ user: updated ? toPublicUser(updated) : null });
       } catch (err: unknown) {
         console.error("Update profile error:", err);
         res.status(500).json({ error: "Failed to update profile." });

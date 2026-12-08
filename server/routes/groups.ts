@@ -1,11 +1,4 @@
 import { Router, type Response } from "express";
-import {
-  format,
-  isValid,
-  parseISO,
-  startOfMonth,
-  startOfWeek,
-} from "date-fns";
 import { generateInviteCode, getDb } from "../db.js";
 import {
   createRateLimiter,
@@ -16,10 +9,12 @@ import {
   getTodayInManila,
   isSafeHttpUrl,
   isValidDateStr,
+  parsePagination,
   parsePositiveId,
   roundMoney,
   VALID_SPLIT_MODES,
 } from "../validators.js";
+import { buildGroupOverviewStats } from "../services/groupAnalytics.js";
 
 export const groupsRouter = Router();
 groupsRouter.use(requireAuth);
@@ -385,6 +380,191 @@ groupsRouter.patch("/:groupId", async (req: AuthenticatedRequest, res) => {
   }
 });
 
+// --- Group Lifecycle: Regenerate Invite Code, Transfer Treasurer, Leave, Delete ---
+groupsRouter.post(
+  "/:groupId/regenerate-code",
+  async (req: AuthenticatedRequest, res) => {
+    const ctx = await requireMember(req, res);
+    if (!ctx) return;
+    if (ctx.membership.role !== "treasurer") {
+      return res
+        .status(403)
+        .json({ error: "Only treasurers can regenerate the invite code." });
+    }
+
+    try {
+      const db = getDb();
+      let newCode = generateInviteCode();
+      for (let i = 0; i < 5; i++) {
+        const check = await db.execute({
+          sql: "SELECT id FROM groups WHERE invite_code = ?",
+          args: [newCode],
+        });
+        if (check.rows.length === 0) break;
+        newCode = generateInviteCode();
+      }
+
+      await db.execute({
+        sql: "UPDATE groups SET invite_code = ? WHERE id = ?",
+        args: [newCode, ctx.groupId],
+      });
+      res.json({ invite_code: newCode });
+    } catch (err: unknown) {
+      console.error("Regenerate invite code error:", err);
+      res.status(500).json({ error: "Failed to regenerate invite code." });
+    }
+  }
+);
+
+groupsRouter.post(
+  "/:groupId/transfer-treasurer",
+  async (req: AuthenticatedRequest, res) => {
+    const ctx = await requireMember(req, res);
+    if (!ctx) return;
+    if (ctx.membership.role !== "treasurer") {
+      return res
+        .status(403)
+        .json({ error: "Only treasurers can transfer the treasurer role." });
+    }
+
+    const targetMemberId = parsePositiveId(req.body?.memberId);
+    if (!targetMemberId) {
+      return res.status(400).json({ error: "Please select a valid member." });
+    }
+    if (targetMemberId === ctx.membership.memberId) {
+      return res
+        .status(400)
+        .json({ error: "You are already the treasurer of this group." });
+    }
+
+    try {
+      const db = getDb();
+      const targetRes = await db.execute({
+        sql: "SELECT id, user_id, display_name FROM group_members WHERE id = ? AND group_id = ?",
+        args: [targetMemberId, ctx.groupId],
+      });
+      if (targetRes.rows.length === 0) {
+        return res.status(404).json({ error: "Member not found." });
+      }
+      if (targetRes.rows[0].user_id === null) {
+        return res.status(400).json({
+          error:
+            "Only a teammate who has joined with their own account can become treasurer.",
+        });
+      }
+
+      const tx = await db.transaction("write");
+      try {
+        await tx.execute({
+          sql: "UPDATE group_members SET role = 'treasurer' WHERE id = ? AND group_id = ?",
+          args: [targetMemberId, ctx.groupId],
+        });
+        await tx.execute({
+          sql: "UPDATE group_members SET role = 'member' WHERE id = ? AND group_id = ?",
+          args: [ctx.membership.memberId, ctx.groupId],
+        });
+        await tx.commit();
+        res.json({
+          success: true,
+          newTreasurerName: String(targetRes.rows[0].display_name),
+        });
+      } catch (innerErr) {
+        await tx.rollback();
+        throw innerErr;
+      }
+    } catch (err: unknown) {
+      console.error("Transfer treasurer error:", err);
+      res.status(500).json({ error: "Failed to transfer treasurer role." });
+    }
+  }
+);
+
+groupsRouter.post("/:groupId/leave", async (req: AuthenticatedRequest, res) => {
+  const ctx = await requireMember(req, res);
+  if (!ctx) return;
+
+  try {
+    const db = getDb();
+    if (ctx.membership.role === "treasurer") {
+      const otherTreasurers = await db.execute({
+        sql: "SELECT COUNT(*) AS cnt FROM group_members WHERE group_id = ? AND role = 'treasurer' AND id != ?",
+        args: [ctx.groupId, ctx.membership.memberId],
+      });
+      if (Number(otherTreasurers.rows[0]?.cnt || 0) === 0) {
+        return res.status(400).json({
+          error:
+            "Transfer the treasurer role to another member before leaving, or delete the group.",
+        });
+      }
+    }
+
+    const tx = await db.transaction("write");
+    try {
+      await tx.execute({
+        sql: "UPDATE group_transactions SET member_id = NULL WHERE group_id = ? AND member_id = ?",
+        args: [ctx.groupId, ctx.membership.memberId],
+      });
+      await tx.execute({
+        sql: "DELETE FROM group_members WHERE id = ? AND group_id = ?",
+        args: [ctx.membership.memberId, ctx.groupId],
+      });
+      await tx.commit();
+      res.json({ success: true });
+    } catch (innerErr) {
+      await tx.rollback();
+      throw innerErr;
+    }
+  } catch (err: unknown) {
+    console.error("Leave group error:", err);
+    res.status(500).json({ error: "Failed to leave group." });
+  }
+});
+
+groupsRouter.delete("/:groupId", async (req: AuthenticatedRequest, res) => {
+  const ctx = await requireMember(req, res);
+  if (!ctx) return;
+  if (ctx.membership.role !== "treasurer") {
+    return res
+      .status(403)
+      .json({ error: "Only treasurers can delete a group." });
+  }
+
+  try {
+    const db = getDb();
+    const tx = await db.transaction("write");
+    try {
+      await tx.execute({
+        sql: "UPDATE personal_transactions SET linked_group_id = NULL, linked_group_tx_id = NULL WHERE linked_group_id = ?",
+        args: [ctx.groupId],
+      });
+      await tx.execute({
+        sql: "DELETE FROM group_projected_expenses WHERE group_id = ?",
+        args: [ctx.groupId],
+      });
+      await tx.execute({
+        sql: "DELETE FROM group_transactions WHERE group_id = ?",
+        args: [ctx.groupId],
+      });
+      await tx.execute({
+        sql: "DELETE FROM group_members WHERE group_id = ?",
+        args: [ctx.groupId],
+      });
+      await tx.execute({
+        sql: "DELETE FROM groups WHERE id = ?",
+        args: [ctx.groupId],
+      });
+      await tx.commit();
+      res.json({ success: true });
+    } catch (innerErr) {
+      await tx.rollback();
+      throw innerErr;
+    }
+  } catch (err: unknown) {
+    console.error("Delete group error:", err);
+    res.status(500).json({ error: "Failed to delete group." });
+  }
+});
+
 // --- Group Overview & Analytics ---
 groupsRouter.get(
   "/:groupId/overview",
@@ -414,168 +594,14 @@ groupsRouter.get(
         }),
       ]);
 
-      const g = groupRes.rows[0];
-      let totalContributions = 0;
-      let pendingContributions = 0;
-      let pendingCount = 0;
-      let totalExpenses = 0;
-
-      // Key member totals by member_id so teammates with identical names never collide
-      const memberStatsById = new Map<
-        number,
-        { member_id: number; name: string; total_contribution: number }
-      >();
-      let unassignedTotal = 0;
-
-      for (const m of membersRes.rows) {
-        const mid = Number(m.id);
-        memberStatsById.set(mid, {
-          member_id: mid,
-          name: String(m.display_name),
-          total_contribution: 0,
-        });
-      }
-
-      const expenseCategoryMap: Record<string, number> = {};
-      const dailyTrendMap = new Map<string, { label: string; amount: number }>();
-      const weeklyTrendMap = new Map<
-        string,
-        { label: string; amount: number }
-      >();
-      const monthlyTrendMap = new Map<
-        string,
-        { label: string; amount: number }
-      >();
-      const memberDailyMap = new Map<
-        string,
-        { label: string; members: Record<string, number> }
-      >();
-
-      for (const t of txRes.rows) {
-        const amount = Number(t.amount);
-        const type = String(t.type);
-        const status = String(t.status || "verified");
-
-        if (type === "contribution") {
-          if (status === "pending") {
-            pendingContributions += amount;
-            pendingCount += 1;
-            continue;
-          }
-          totalContributions += amount;
-          const mid = t.member_id === null ? null : Number(t.member_id);
-          if (mid !== null && memberStatsById.has(mid)) {
-            const entry = memberStatsById.get(mid)!;
-            entry.total_contribution = roundMoney(
-              entry.total_contribution + amount
-            );
-          } else {
-            unassignedTotal = roundMoney(unassignedTotal + amount);
-          }
-
-          const memberName = t.member_name
-            ? String(t.member_name)
-            : "Unassigned";
-          const dateStr = t.date ? String(t.date) : "";
-          const dateObj = dateStr ? parseISO(dateStr) : null;
-          if (dateObj && isValid(dateObj)) {
-            const isoDay = format(dateObj, "yyyy-MM-dd");
-            const dayLabel = format(dateObj, "MMM dd");
-            const prevDay = dailyTrendMap.get(isoDay);
-            dailyTrendMap.set(isoDay, {
-              label: dayLabel,
-              amount: roundMoney((prevDay?.amount || 0) + amount),
-            });
-
-            const weekStart = startOfWeek(dateObj, { weekStartsOn: 1 });
-            const isoWeek = format(weekStart, "yyyy-MM-dd");
-            const weekLabel = format(weekStart, "MMM dd");
-            const prevWeek = weeklyTrendMap.get(isoWeek);
-            weeklyTrendMap.set(isoWeek, {
-              label: weekLabel,
-              amount: roundMoney((prevWeek?.amount || 0) + amount),
-            });
-
-            const monthStart = startOfMonth(dateObj);
-            const isoMonth = format(monthStart, "yyyy-MM");
-            const monthLabel = format(monthStart, "MMM yyyy");
-            const prevMonth = monthlyTrendMap.get(isoMonth);
-            monthlyTrendMap.set(isoMonth, {
-              label: monthLabel,
-              amount: roundMoney((prevMonth?.amount || 0) + amount),
-            });
-
-            const existingMemberDay = memberDailyMap.get(isoDay) || {
-              label: dayLabel,
-              members: {},
-            };
-            // Avoid clobbering the chart's "date" axis key if a member is named "date"
-            const safeKey = memberName === "date" ? "date (member)" : memberName;
-            existingMemberDay.members[safeKey] = roundMoney(
-              (existingMemberDay.members[safeKey] || 0) + amount
-            );
-            memberDailyMap.set(isoDay, existingMemberDay);
-          }
-        } else {
-          totalExpenses += amount;
-          const cat = t.category ? String(t.category) : "General Expense";
-          expenseCategoryMap[cat] = roundMoney(
-            (expenseCategoryMap[cat] || 0) + amount
-          );
-        }
-      }
-
-      totalContributions = roundMoney(totalContributions);
-      pendingContributions = roundMoney(pendingContributions);
-      totalExpenses = roundMoney(totalExpenses);
-
-      const memberStats = Array.from(memberStatsById.values());
-      if (unassignedTotal > 0) {
-        memberStats.push({
-          member_id: 0,
-          name: "Unassigned",
-          total_contribution: unassignedTotal,
-        });
-      }
-
-      res.json({
-        group: {
-          id: Number(g.id),
-          name: String(g.name),
-          invite_code: String(g.invite_code),
-          funding_goal: Number(g.funding_goal || 0),
-          split_mode: String(g.split_mode || "equal_goal"),
-          periodic_due_amount: Number(g.periodic_due_amount || 0),
+      res.json(
+        buildGroupOverviewStats({
+          groupRow: groupRes.rows[0],
+          memberRows: membersRes.rows,
+          txRows: txRes.rows,
           role: ctx.membership.role,
-          member_count: membersRes.rows.length,
-        },
-        stats: {
-          totalContributions,
-          pendingContributions,
-          pendingCount,
-          totalExpenses,
-          balance: roundMoney(totalContributions - totalExpenses),
-          fundingGoal: Number(g.funding_goal || 0),
-          splitMode: String(g.split_mode || "equal_goal"),
-          periodicDueAmount: Number(g.periodic_due_amount || 0),
-          memberStats,
-          categoryBreakdown: Object.entries(expenseCategoryMap)
-            .map(([category, amount]) => ({ category, amount }))
-            .sort((a, b) => b.amount - a.amount),
-          dailyTrend: [...dailyTrendMap.entries()]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([, v]) => ({ date: v.label, amount: v.amount })),
-          weeklyTrend: [...weeklyTrendMap.entries()]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([, v]) => ({ week: v.label, amount: v.amount })),
-          monthlyTrend: [...monthlyTrendMap.entries()]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([, v]) => ({ month: v.label, amount: v.amount })),
-          memberDailyStats: [...memberDailyMap.entries()]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([, v]) => ({ ...v.members, date: v.label })),
-        },
-      });
+        })
+      );
     } catch (err: unknown) {
       console.error("Group overview error:", err);
       res.status(500).json({ error: "Failed to load group overview." });
@@ -774,6 +800,14 @@ groupsRouter.get(
 
     try {
       const db = getDb();
+      const { limit, offset } = parsePagination(
+        req.query as Record<string, unknown>
+      );
+      const limitClause = limit !== null ? " LIMIT ? OFFSET ?" : "";
+      const args: (number | string)[] = [ctx.groupId];
+      if (limit !== null) {
+        args.push(limit, offset);
+      }
       const result = await db.execute({
         sql: `
           SELECT
@@ -794,9 +828,9 @@ groupsRouter.get(
           LEFT JOIN group_members gm ON gm.id = gt.member_id
           LEFT JOIN users u ON u.id = gt.created_by_user_id
           WHERE gt.group_id = ?
-          ORDER BY gt.date DESC, gt.id DESC
+          ORDER BY gt.date DESC, gt.id DESC${limitClause}
         `,
-        args: [ctx.groupId],
+        args,
       });
 
       res.json(

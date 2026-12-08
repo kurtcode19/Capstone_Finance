@@ -10,10 +10,13 @@ import {
 import { getDb } from "../db.js";
 import { requireAuth, type AuthenticatedRequest } from "../auth.js";
 import {
+  fromCentavos,
   getTodayInManila,
   isValidDateStr,
+  parsePagination,
   parsePositiveId,
   roundMoney,
+  toCentavos,
   VALID_WALLETS,
 } from "../validators.js";
 
@@ -70,13 +73,14 @@ export async function computeUserObligations(
     const fundingGoal = Number(row.funding_goal || 0);
     const periodicDue = Number(row.periodic_due_amount || 0);
 
-    const targetShare = roundMoney(
+    const targetShareCents = toCentavos(
       splitMode === "fixed_periodic" ? periodicDue : fundingGoal / memberCount
     );
-    const verifiedPaid = roundMoney(Number(row.verified_paid || 0));
-    const pendingPaid = roundMoney(Number(row.pending_paid || 0));
-    const remaining = roundMoney(
-      Math.max(0, targetShare - (verifiedPaid + pendingPaid))
+    const verifiedPaidCents = toCentavos(Number(row.verified_paid || 0));
+    const pendingPaidCents = toCentavos(Number(row.pending_paid || 0));
+    const remainingCents = Math.max(
+      0,
+      targetShareCents - (verifiedPaidCents + pendingPaidCents)
     );
 
     return {
@@ -84,10 +88,10 @@ export async function computeUserObligations(
       groupName: String(row.group_name),
       role: String(row.role) as "treasurer" | "member",
       splitMode,
-      targetShare,
-      verifiedPaid,
-      pendingPaid,
-      remaining,
+      targetShare: fromCentavos(targetShareCents),
+      verifiedPaid: fromCentavos(verifiedPaidCents),
+      pendingPaid: fromCentavos(pendingPaidCents),
+      remaining: fromCentavos(remainingCents),
     };
   });
 }
@@ -96,75 +100,95 @@ walletRouter.get("/summary", async (req: AuthenticatedRequest, res) => {
   const userId = req.user!.id;
   try {
     const db = getDb();
-    const [userRes, txRes, goalsRes, obligations] = await Promise.all([
-      db.execute({
-        sql: "SELECT allowance_amount, allowance_cycle, next_allowance_date FROM users WHERE id = ?",
-        args: [userId],
-      }),
-      db.execute({
-        sql: "SELECT type, amount, category, wallet, date FROM personal_transactions WHERE user_id = ?",
-        args: [userId],
-      }),
-      db.execute({
-        sql: "SELECT COALESCE(SUM(saved_amount), 0) AS total_saved FROM savings_goals WHERE user_id = ?",
-        args: [userId],
-      }),
-      computeUserObligations(userId),
-    ]);
+    const [userRes, txRes, transferRes, goalsRes, obligations] =
+      await Promise.all([
+        db.execute({
+          sql: "SELECT allowance_amount, allowance_cycle, next_allowance_date FROM users WHERE id = ?",
+          args: [userId],
+        }),
+        db.execute({
+          sql: "SELECT type, amount, category, wallet, date FROM personal_transactions WHERE user_id = ?",
+          args: [userId],
+        }),
+        db.execute({
+          sql: "SELECT from_wallet, to_wallet, amount FROM wallet_transfers WHERE user_id = ?",
+          args: [userId],
+        }),
+        db.execute({
+          sql: "SELECT COALESCE(SUM(saved_amount), 0) AS total_saved FROM savings_goals WHERE user_id = ?",
+          args: [userId],
+        }),
+        computeUserObligations(userId),
+      ]);
 
-    const walletBreakdown: Record<string, number> = {
+    const walletCents: Record<string, number> = {
       cash: 0,
       gcash: 0,
       maya: 0,
       bank: 0,
     };
 
-    let totalInflow = 0;
-    let totalOutflow = 0;
-    const categoryMap: Record<string, number> = {};
-    const dailySpendMap = new Map<string, { label: string; amount: number }>();
+    let totalInflowCents = 0;
+    let totalOutflowCents = 0;
+    const categoryCents: Record<string, number> = {};
+    const dailySpendCents = new Map<string, { label: string; cents: number }>();
 
     for (const t of txRes.rows) {
-      const amount = Number(t.amount);
+      const cents = toCentavos(Number(t.amount));
       const type = String(t.type);
       const wallet = String(t.wallet || "cash");
 
       if (type === "allowance") {
-        totalInflow += amount;
-        walletBreakdown[wallet] = (walletBreakdown[wallet] || 0) + amount;
+        totalInflowCents += cents;
+        walletCents[wallet] = (walletCents[wallet] || 0) + cents;
       } else {
-        totalOutflow += amount;
-        walletBreakdown[wallet] = (walletBreakdown[wallet] || 0) - amount;
+        totalOutflowCents += cents;
+        walletCents[wallet] = (walletCents[wallet] || 0) - cents;
         const cat = String(t.category || "Personal");
-        categoryMap[cat] = (categoryMap[cat] || 0) + amount;
+        categoryCents[cat] = (categoryCents[cat] || 0) + cents;
 
         const dateStr = String(t.date || "");
         const parsed = dateStr ? parseISO(dateStr) : null;
         if (parsed && isValid(parsed)) {
           const iso = format(parsed, "yyyy-MM-dd");
           const label = format(parsed, "MMM dd");
-          const prev = dailySpendMap.get(iso);
-          dailySpendMap.set(iso, {
+          const prev = dailySpendCents.get(iso);
+          dailySpendCents.set(iso, {
             label,
-            amount: roundMoney((prev?.amount || 0) + amount),
+            cents: (prev?.cents || 0) + cents,
           });
         }
       }
     }
 
-    totalInflow = roundMoney(totalInflow);
-    totalOutflow = roundMoney(totalOutflow);
-    for (const key of Object.keys(walletBreakdown)) {
-      walletBreakdown[key] = roundMoney(walletBreakdown[key]);
+    // Apply internal wallet-to-wallet transfers (shifts pocket balances without distorting inflow/outflow)
+    for (const tr of transferRes.rows) {
+      const cents = toCentavos(Number(tr.amount));
+      const fromW = String(tr.from_wallet);
+      const toW = String(tr.to_wallet);
+      walletCents[fromW] = (walletCents[fromW] || 0) - cents;
+      walletCents[toW] = (walletCents[toW] || 0) + cents;
     }
 
-    const personalBalance = roundMoney(totalInflow - totalOutflow);
-    const ringFencedSavings = roundMoney(
+    const totalInflow = fromCentavos(totalInflowCents);
+    const totalOutflow = fromCentavos(totalOutflowCents);
+    const walletBreakdown: Record<string, number> = {};
+    for (const key of Object.keys(walletCents)) {
+      walletBreakdown[key] = fromCentavos(walletCents[key]);
+    }
+
+    const personalBalanceCents = totalInflowCents - totalOutflowCents;
+    const ringFencedSavingsCents = toCentavos(
       Number(goalsRes.rows[0]?.total_saved || 0)
     );
-    const pendingGroupObligations = roundMoney(
-      obligations.reduce((s, o) => s + o.remaining, 0)
+    const pendingGroupObligationsCents = obligations.reduce(
+      (s, o) => s + toCentavos(o.remaining),
+      0
     );
+
+    const personalBalance = fromCentavos(personalBalanceCents);
+    const ringFencedSavings = fromCentavos(ringFencedSavingsCents);
+    const pendingGroupObligations = fromCentavos(pendingGroupObligationsCents);
 
     const userRow = userRes.rows[0];
     const nextAllowanceDate = userRow?.next_allowance_date
@@ -184,22 +208,23 @@ walletRouter.get("/summary", async (req: AuthenticatedRequest, res) => {
       }
     }
 
-    const freeCash = roundMoney(
-      personalBalance - ringFencedSavings - pendingGroupObligations
-    );
+    const freeCashCents =
+      personalBalanceCents -
+      ringFencedSavingsCents -
+      pendingGroupObligationsCents;
     const dailySafeToSpend = Math.max(
       0,
-      roundMoney(freeCash / Math.max(1, daysUntilNextAllowance))
+      fromCentavos(Math.round(freeCashCents / Math.max(1, daysUntilNextAllowance)))
     );
 
-    const categoryBreakdown = Object.entries(categoryMap)
-      .map(([category, amount]) => ({ category, amount: roundMoney(amount) }))
+    const categoryBreakdown = Object.entries(categoryCents)
+      .map(([category, cents]) => ({ category, amount: fromCentavos(cents) }))
       .sort((a, b) => b.amount - a.amount);
 
-    const dailySpendTrend = [...dailySpendMap.entries()]
+    const dailySpendTrend = [...dailySpendCents.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .slice(-14)
-      .map(([, v]) => ({ date: v.label, amount: v.amount }));
+      .map(([, v]) => ({ date: v.label, amount: fromCentavos(v.cents) }));
 
     res.json({
       personalBalance,
@@ -237,6 +262,15 @@ walletRouter.get("/obligations", async (req: AuthenticatedRequest, res) => {
 walletRouter.get("/transactions", async (req: AuthenticatedRequest, res) => {
   try {
     const db = getDb();
+    const { limit, offset } = parsePagination(
+      req.query as Record<string, unknown>
+    );
+    const limitClause = limit !== null ? " LIMIT ? OFFSET ?" : "";
+    const args: (number | string)[] = [req.user!.id];
+    if (limit !== null) {
+      args.push(limit, offset);
+    }
+
     const result = await db.execute({
       sql: `
         SELECT
@@ -254,9 +288,9 @@ walletRouter.get("/transactions", async (req: AuthenticatedRequest, res) => {
         FROM personal_transactions pt
         LEFT JOIN groups g ON g.id = pt.linked_group_id
         WHERE pt.user_id = ?
-        ORDER BY pt.date DESC, pt.id DESC
+        ORDER BY pt.date DESC, pt.id DESC${limitClause}
       `,
-      args: [req.user!.id],
+      args,
     });
 
     const items = result.rows.map((r) => ({
@@ -672,6 +706,116 @@ walletRouter.post(
     }
   }
 );
+
+// --- Wallet-to-Wallet Transfers ---
+walletRouter.get("/transfers", async (req: AuthenticatedRequest, res) => {
+  try {
+    const db = getDb();
+    const result = await db.execute({
+      sql: `
+        SELECT id, from_wallet, to_wallet, amount, date, note
+        FROM wallet_transfers
+        WHERE user_id = ?
+        ORDER BY date DESC, id DESC
+      `,
+      args: [req.user!.id],
+    });
+    res.json(
+      result.rows.map((r) => ({
+        id: Number(r.id),
+        from_wallet: String(r.from_wallet) as "cash" | "gcash" | "maya" | "bank",
+        to_wallet: String(r.to_wallet) as "cash" | "gcash" | "maya" | "bank",
+        amount: Number(r.amount),
+        date: String(r.date),
+        note: String(r.note || ""),
+      }))
+    );
+  } catch (err: unknown) {
+    console.error("Fetch wallet transfers error:", err);
+    res.status(500).json({ error: "Failed to load wallet transfers." });
+  }
+});
+
+walletRouter.post("/transfers", async (req: AuthenticatedRequest, res) => {
+  const fromWallet =
+    typeof req.body?.from_wallet === "string"
+      ? req.body.from_wallet.toLowerCase()
+      : "";
+  const toWallet =
+    typeof req.body?.to_wallet === "string"
+      ? req.body.to_wallet.toLowerCase()
+      : "";
+  const amount = roundMoney(Number(req.body?.amount));
+  const date =
+    typeof req.body?.date === "string" && req.body.date.trim()
+      ? req.body.date.trim()
+      : getTodayInManila();
+  const note =
+    typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 300) : "";
+
+  if (!VALID_WALLETS.has(fromWallet) || !VALID_WALLETS.has(toWallet)) {
+    return res
+      .status(400)
+      .json({ error: "Source and destination wallets must be valid." });
+  }
+  if (fromWallet === toWallet) {
+    return res.status(400).json({
+      error: "Choose two different wallets to transfer between.",
+    });
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ error: "Amount must be a positive number." });
+  }
+  if (!isValidDateStr(date)) {
+    return res
+      .status(400)
+      .json({ error: "Date must be in YYYY-MM-DD format." });
+  }
+
+  try {
+    const db = getDb();
+    const inserted = await db.execute({
+      sql: `
+        INSERT INTO wallet_transfers (user_id, from_wallet, to_wallet, amount, date, note)
+        VALUES (?, ?, ?, ?, ?, ?)
+        RETURNING id, from_wallet, to_wallet, amount, date, note
+      `,
+      args: [req.user!.id, fromWallet, toWallet, amount, date, note],
+    });
+    const r = inserted.rows[0];
+    res.status(201).json({
+      id: Number(r.id),
+      from_wallet: String(r.from_wallet),
+      to_wallet: String(r.to_wallet),
+      amount: Number(r.amount),
+      date: String(r.date),
+      note: String(r.note || ""),
+    });
+  } catch (err: unknown) {
+    console.error("Create wallet transfer error:", err);
+    res.status(500).json({ error: "Failed to move funds between wallets." });
+  }
+});
+
+walletRouter.delete("/transfers/:id", async (req: AuthenticatedRequest, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: "Invalid transfer ID." });
+
+  try {
+    const db = getDb();
+    const result = await db.execute({
+      sql: "DELETE FROM wallet_transfers WHERE id = ? AND user_id = ?",
+      args: [id, req.user!.id],
+    });
+    if ((result.rowsAffected ?? 0) === 0) {
+      return res.status(404).json({ error: "Transfer not found." });
+    }
+    res.json({ success: true });
+  } catch (err: unknown) {
+    console.error("Delete wallet transfer error:", err);
+    res.status(500).json({ error: "Failed to delete transfer." });
+  }
+});
 
 // --- Savings Goals ---
 walletRouter.get("/savings-goals", async (req: AuthenticatedRequest, res) => {

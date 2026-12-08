@@ -360,4 +360,132 @@ describe("Capstone Finance API — Security, Speed & Financial Integrity", () =>
       .sort((a: number, b: number) => a - b);
     assert.deepEqual(totals, [250, 400]);
   });
+
+  it("handles wallet-to-wallet transfers and centavo-exact arithmetic without distorting inflow/outflow", async () => {
+    // Add 0.10 and 0.20 expenses to verify centavo precision
+    await member.request("POST", "/api/wallet/transactions", {
+      type: "expense",
+      amount: 0.1,
+      wallet: "gcash",
+      category: "Food & Drinks",
+      date: "2026-12-07",
+    });
+    await member.request("POST", "/api/wallet/transactions", {
+      type: "expense",
+      amount: 0.2,
+      wallet: "gcash",
+      category: "Food & Drinks",
+      date: "2026-12-07",
+    });
+
+    const before = await member.request("GET", "/api/wallet/summary");
+    assert.equal(before.data.totalOutflow, 400.3);
+    assert.equal(before.data.walletBreakdown.gcash, 599.7);
+    assert.equal(before.data.walletBreakdown.cash, 0);
+
+    // Move ₱200 from GCash -> Cash
+    const move = await member.request("POST", "/api/wallet/transfers", {
+      from_wallet: "gcash",
+      to_wallet: "cash",
+      amount: 200,
+      date: "2026-12-07",
+      note: "ATM cash out",
+    });
+    assert.equal(move.status, 201);
+
+    const after = await member.request("GET", "/api/wallet/summary");
+    assert.equal(after.data.totalInflow, before.data.totalInflow);
+    assert.equal(after.data.totalOutflow, before.data.totalOutflow);
+    assert.equal(after.data.walletBreakdown.gcash, 399.7);
+    assert.equal(after.data.walletBreakdown.cash, 200);
+
+    // Delete transfer restores wallet breakdown
+    const del = await member.request(
+      "DELETE",
+      `/api/wallet/transfers/${move.data.id}`
+    );
+    assert.equal(del.status, 200);
+    const restored = await member.request("GET", "/api/wallet/summary");
+    assert.equal(restored.data.walletBreakdown.gcash, 599.7);
+    assert.equal(restored.data.walletBreakdown.cash, 0);
+
+    // Pagination query returns exact slice
+    const page1 = await member.request(
+      "GET",
+      "/api/wallet/transactions?limit=1&offset=0"
+    );
+    assert.equal(page1.status, 200);
+    assert.equal(page1.data.length, 1);
+  });
+
+  it("supports group invite code rotation, treasurer handoff, leaving, and deleting groups", async () => {
+    const rotated = await treasurer.request(
+      "POST",
+      `/api/groups/${groupId}/regenerate-code`
+    );
+    assert.equal(rotated.status, 200);
+    assert.notEqual(rotated.data.invite_code, groupInviteCode);
+
+    // Sole treasurer cannot leave before handing off role
+    const blockedLeave = await treasurer.request(
+      "POST",
+      `/api/groups/${groupId}/leave`
+    );
+    assert.equal(blockedLeave.status, 400);
+
+    // Hand off treasurer role to member
+    const membersRes = await treasurer.request(
+      "GET",
+      `/api/groups/${groupId}/members`
+    );
+    const memberRow = membersRes.data.find(
+      (m: { role: string }) => m.role === "member"
+    );
+    const handoff = await treasurer.request(
+      "POST",
+      `/api/groups/${groupId}/transfer-treasurer`,
+      { memberId: memberRow.id }
+    );
+    assert.equal(handoff.status, 200);
+
+    // Old treasurer (now a regular member) can leave cleanly
+    const leaveOk = await treasurer.request(
+      "POST",
+      `/api/groups/${groupId}/leave`
+    );
+    assert.equal(leaveOk.status, 200);
+
+    // New treasurer can delete the group cleanly
+    const delGroup = await member.request("DELETE", `/api/groups/${groupId}`);
+    assert.equal(delGroup.status, 200);
+  });
+
+  it("revokes old device sessions immediately on password change and logout-all", async () => {
+    // Simulate a second device logging in as outsider
+    const device2 = new TestClient();
+    const login2 = await device2.request("POST", "/api/auth/login", {
+      email: "outsider@test.edu",
+      password: "Password123!",
+    });
+    assert.equal(login2.status, 200);
+
+    // Device 1 changes password -> device 1 stays logged in, device 2 is revoked!
+    const changePw = await outsider.request("POST", "/api/auth/change-password", {
+      currentPassword: "Password123!",
+      newPassword: "NewPassword456!",
+    });
+    assert.equal(changePw.status, 200);
+
+    const d1Me = await outsider.request("GET", "/api/auth/me");
+    assert.equal(d1Me.data.user.email, "outsider@test.edu");
+
+    const d2Wallet = await device2.request("GET", "/api/wallet/summary");
+    assert.equal(d2Wallet.status, 401);
+
+    // Logout-all revokes device 1 as well
+    const logoutAll = await outsider.request("POST", "/api/auth/logout-all");
+    assert.equal(logoutAll.status, 200);
+    const d1After = await outsider.request("GET", "/api/wallet/summary");
+    assert.equal(d1After.status, 401);
+  });
 });

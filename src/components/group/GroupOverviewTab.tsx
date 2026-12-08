@@ -7,6 +7,7 @@ import {
   Pencil,
   Plus,
   Receipt,
+  Settings,
   Users,
   X,
 } from "lucide-react";
@@ -45,6 +46,7 @@ export function GroupOverviewTab({
   onOpenNewTransaction,
   onEditTransaction,
   onNavigateLedger,
+  onOpenGroupSettings,
   onUpdateGoal,
 }: {
   group: GroupSummary;
@@ -56,6 +58,7 @@ export function GroupOverviewTab({
   onOpenNewTransaction: () => void;
   onEditTransaction: (tx: GroupTransaction) => void;
   onNavigateLedger: () => void;
+  onOpenGroupSettings: () => void;
   onUpdateGoal: (newGoal: number) => Promise<void>;
 }) {
   const [timeframe, setTimeframe] = useState<"day" | "week" | "month">("week");
@@ -120,9 +123,20 @@ export function GroupOverviewTab({
                     Shared treasury balance
                   </span>
                 </div>
-                <span className="rounded-full bg-[#141625]/30 px-3 py-1 text-[11px] font-bold capitalize text-white backdrop-blur-sm">
-                  {group.role}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-[#141625]/30 px-3 py-1 text-[11px] font-bold capitalize text-white backdrop-blur-sm">
+                    {group.role}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenGroupSettings}
+                    aria-label="Group settings"
+                    title="Group settings"
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-[#141625]/30 text-white backdrop-blur-sm transition-colors hover:bg-[#141625]/50"
+                  >
+                    <Settings className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
 
               <p className="num mt-4 text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
@@ -560,11 +574,13 @@ export function GroupOverviewTab({
                   (t.status === "pending" &&
                     t.created_by_user_id === currentUserId);
                 return (
-                <div
+                <button
                   key={t.id}
+                  type="button"
+                  disabled={!canModify}
                   onClick={() => canModify && onEditTransaction(t)}
-                  className={`flex items-center justify-between gap-3 rounded-2xl bg-elevated/55 px-3.5 py-3 transition-colors ${
-                    canModify ? "cursor-pointer hover:bg-elevated" : ""
+                  className={`flex w-full items-center justify-between gap-3 rounded-2xl bg-elevated/55 px-3.5 py-3 text-left transition-colors ${
+                    canModify ? "cursor-pointer hover:bg-elevated" : "cursor-default"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
@@ -614,7 +630,7 @@ export function GroupOverviewTab({
                     {t.type === "contribution" ? "+" : "-"}
                     {formatPeso(t.amount)}
                   </span>
-                </div>
+                </button>
                 );
               })}
             </div>

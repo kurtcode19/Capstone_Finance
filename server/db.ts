@@ -3,7 +3,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 let dbClient: Client | null = null;
 let initPromise: Promise<void> | null = null;
@@ -181,7 +181,7 @@ async function migrateLegacyData(db: Client): Promise<void> {
 async function runMigrations(): Promise<void> {
   const db = getDb();
 
-  // Fast path: 1 lightweight query on warm/cold starts when schema is already current
+  // Fast path: 1 lightweight query when schema is already at current version
   try {
     const meta = await db.execute(
       "SELECT version FROM _schema_meta WHERE id = 1"
@@ -190,7 +190,7 @@ async function runMigrations(): Promise<void> {
       return;
     }
   } catch {
-    // Table does not exist yet — proceed with full schema setup
+    // Table does not exist yet — run full setup
   }
 
   await db.executeMultiple(`
@@ -210,6 +210,7 @@ async function runMigrations(): Promise<void> {
       allowance_amount REAL NOT NULL DEFAULT 0,
       allowance_cycle TEXT NOT NULL DEFAULT 'weekly',
       next_allowance_date TEXT,
+      token_version INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -286,6 +287,19 @@ async function runMigrations(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_personal_tx_user_date ON personal_transactions(user_id, date DESC);
     CREATE INDEX IF NOT EXISTS idx_personal_tx_linked_group_tx ON personal_transactions(linked_group_tx_id);
 
+    CREATE TABLE IF NOT EXISTS wallet_transfers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      from_wallet TEXT NOT NULL CHECK(from_wallet IN ('cash', 'gcash', 'maya', 'bank')),
+      to_wallet TEXT NOT NULL CHECK(to_wallet IN ('cash', 'gcash', 'maya', 'bank')),
+      amount REAL NOT NULL CHECK(amount > 0),
+      date TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_wallet_transfers_user_date ON wallet_transfers(user_id, date DESC);
+
     CREATE TABLE IF NOT EXISTS savings_goals (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -313,6 +327,9 @@ async function runMigrations(): Promise<void> {
   }
   if (!userCols.has("next_allowance_date")) {
     await db.execute("ALTER TABLE users ADD COLUMN next_allowance_date TEXT");
+  }
+  if (!userCols.has("token_version")) {
+    await db.execute("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1");
   }
 
   await db.execute(`

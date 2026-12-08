@@ -16,6 +16,8 @@ import type {
   SavingsGoalPayload,
   SplitMode,
   WalletSummary,
+  WalletTransfer,
+  WalletTransferPayload,
   WalletType,
 } from "../types";
 
@@ -51,6 +53,13 @@ export const api = {
     }),
   logout: () =>
     request<{ success: boolean }>("/api/auth/logout", { method: "POST" }),
+  logoutAll: () =>
+    request<{ success: boolean }>("/api/auth/logout-all", { method: "POST" }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ success: boolean }>("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
   updateProfile: (payload: {
     name?: string;
     allowance_amount?: number;
@@ -80,6 +89,16 @@ export const api = {
     }),
   deleteWalletTransaction: (id: number) =>
     request<{ success: boolean }>(`/api/wallet/transactions/${id}`, {
+      method: "DELETE",
+    }),
+  getWalletTransfers: () => request<WalletTransfer[]>("/api/wallet/transfers"),
+  addWalletTransfer: (payload: WalletTransferPayload) =>
+    request<WalletTransfer>("/api/wallet/transfers", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteWalletTransfer: (id: number) =>
+    request<{ success: boolean }>(`/api/wallet/transfers/${id}`, {
       method: "DELETE",
     }),
   logQuickAllowance: (wallet: WalletType = "cash") =>
@@ -152,6 +171,27 @@ export const api = {
     request<GroupSummary>(`/api/groups/${groupId}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
+    }),
+  regenerateGroupCode: (groupId: number) =>
+    request<{ invite_code: string }>(
+      `/api/groups/${groupId}/regenerate-code`,
+      { method: "POST" }
+    ),
+  transferGroupTreasurer: (groupId: number, memberId: number) =>
+    request<{ success: boolean; newTreasurerName: string }>(
+      `/api/groups/${groupId}/transfer-treasurer`,
+      {
+        method: "POST",
+        body: JSON.stringify({ memberId }),
+      }
+    ),
+  leaveGroup: (groupId: number) =>
+    request<{ success: boolean }>(`/api/groups/${groupId}/leave`, {
+      method: "POST",
+    }),
+  deleteGroup: (groupId: number) =>
+    request<{ success: boolean }>(`/api/groups/${groupId}`, {
+      method: "DELETE",
     }),
 
   // Scoped Group Resources

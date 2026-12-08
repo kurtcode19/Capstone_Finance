@@ -93,10 +93,14 @@ export function CreateJoinGroupModal({
       {tab === "create" ? (
         <form onSubmit={handleCreate} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-muted">
+            <label
+              htmlFor="create-group-name"
+              className="text-xs font-semibold text-muted"
+            >
               Project or group name
             </label>
             <input
+              id="create-group-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -109,7 +113,10 @@ export function CreateJoinGroupModal({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted">
+              <label
+                htmlFor="create-group-goal"
+                className="text-xs font-semibold text-muted"
+              >
                 Funding goal
               </label>
               <div className="relative">
@@ -117,6 +124,7 @@ export function CreateJoinGroupModal({
                   ₱
                 </span>
                 <input
+                  id="create-group-goal"
                   type="number"
                   min="0"
                   step="100"
@@ -129,10 +137,14 @@ export function CreateJoinGroupModal({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-muted">
+              <label
+                htmlFor="create-group-split"
+                className="text-xs font-semibold text-muted"
+              >
                 Contribution split
               </label>
               <select
+                id="create-group-split"
                 value={splitMode}
                 onChange={(e) => setSplitMode(e.target.value as SplitMode)}
                 className="field-input"
@@ -185,10 +197,14 @@ export function CreateJoinGroupModal({
       ) : (
         <form onSubmit={handleJoin} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-muted">
+            <label
+              htmlFor="join-group-code"
+              className="text-xs font-semibold text-muted"
+            >
               6-character invite code
             </label>
             <input
+              id="join-group-code"
               type="text"
               value={inviteCode}
               onChange={(e) => setInviteCode(e.target.value.toUpperCase())}

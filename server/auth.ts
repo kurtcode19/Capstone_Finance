@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { promisify } from "util";
 import jwt from "jsonwebtoken";
 import type { Request, Response, NextFunction } from "express";
+import { getDb } from "./db.js";
 
 const scryptAsync = promisify(crypto.scrypt);
 
@@ -9,12 +10,13 @@ export const AUTH_COOKIE_NAME = "cf_session";
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 export const MAX_PASSWORD_LENGTH = 128;
 
-// Precomputed dummy salt/hash pair so non-existent email login still spends equal scrypt time
+// Precomputed dummy salt so non-existent email logins spend equal scrypt time
 const DUMMY_SALT = "00000000000000000000000000000000";
 
 export interface AuthUser {
   id: number;
   email: string;
+  tokenVersion: number;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -68,9 +70,11 @@ export async function verifyDummyPassword(password: string): Promise<void> {
 }
 
 export function signAuthToken(user: AuthUser): string {
-  return jwt.sign({ sub: user.id, email: user.email }, getJwtSecret(), {
-    expiresIn: TOKEN_TTL_SECONDS,
-  });
+  return jwt.sign(
+    { sub: user.id, email: user.email, tv: user.tokenVersion },
+    getJwtSecret(),
+    { expiresIn: TOKEN_TTL_SECONDS }
+  );
 }
 
 export function verifyAuthToken(token: string): AuthUser | null {
@@ -78,8 +82,12 @@ export function verifyAuthToken(token: string): AuthUser | null {
     const payload = jwt.verify(token, getJwtSecret()) as jwt.JwtPayload;
     const id = Number(payload.sub);
     const email = typeof payload.email === "string" ? payload.email : "";
+    const tv =
+      typeof payload.tv === "number" && Number.isInteger(payload.tv)
+        ? payload.tv
+        : 1;
     if (!Number.isInteger(id) || !email) return null;
-    return { id, email };
+    return { id, email, tokenVersion: tv };
   } catch {
     return null;
   }
@@ -107,11 +115,11 @@ export function clearAuthCookie(res: Response): void {
   });
 }
 
-export function requireAuth(
+export async function requireAuth(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   const token = req.cookies?.[AUTH_COOKIE_NAME];
   if (!token || typeof token !== "string") {
     res.status(401).json({ error: "Authentication required" });
@@ -122,6 +130,29 @@ export function requireAuth(
   if (!user) {
     clearAuthCookie(res);
     res.status(401).json({ error: "Invalid or expired session" });
+    return;
+  }
+
+  try {
+    const db = getDb();
+    const resUser = await db.execute({
+      sql: "SELECT token_version FROM users WHERE id = ?",
+      args: [user.id],
+    });
+    if (resUser.rows.length === 0) {
+      clearAuthCookie(res);
+      res.status(401).json({ error: "Session is no longer valid" });
+      return;
+    }
+    const currentVersion = Number(resUser.rows[0].token_version ?? 1);
+    if (currentVersion !== user.tokenVersion) {
+      clearAuthCookie(res);
+      res.status(401).json({ error: "Session was revoked. Please sign in again." });
+      return;
+    }
+  } catch (err) {
+    console.error("Auth version check error:", err);
+    res.status(503).json({ error: "Authentication service unavailable" });
     return;
   }
 
@@ -147,7 +178,6 @@ export function createRateLimiter({
     }
 
     const now = Date.now();
-    // Opportunistic pruning to keep memory bounded
     if (buckets.size > 1000) {
       for (const [k, v] of buckets) {
         if (v.resetAt <= now) buckets.delete(k);
@@ -168,7 +198,10 @@ export function createRateLimiter({
     }
 
     if (current.count >= max) {
-      const retryAfterSec = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((current.resetAt - now) / 1000)
+      );
       res.setHeader("Retry-After", String(retryAfterSec));
       res.status(429).json({ error: message });
       return;

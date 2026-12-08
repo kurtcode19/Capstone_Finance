@@ -13,7 +13,10 @@ import {
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ConfirmDialog, SegmentedControl, formatPeso } from "../ui";
+import { downloadCsv } from "../../lib/csv";
 import type { GroupSummary, GroupTransaction } from "../../types";
+
+const PAGE_SIZE = 30;
 
 export function GroupLedgerTab({
   group,
@@ -39,6 +42,7 @@ export function GroupLedgerTab({
     null
   );
   const [verifyingTxId, setVerifyingTxId] = useState<number | null>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const isTreasurer = group.role === "treasurer";
 
@@ -93,47 +97,34 @@ export function GroupLedgerTab({
     return { inflow, outflow, net: inflow - outflow };
   }, [filtered]);
 
+  const visibleTransactions = filtered.slice(0, visibleCount);
+
   const exportCsv = () => {
-    const escapeCell = (val: string | number | null) => {
-      let str = String(val ?? "");
-      // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
-      if (typeof val === "string" && /^[=+\-@\t\r]/.test(str)) {
-        str = `'${str}`;
-      }
-      return `"${str.replace(/"/g, '""')}"`;
-    };
-    const headers = [
-      "Date",
-      "Type",
-      "Status",
-      "Member",
-      "Category",
-      "Description",
-      "Proof Ref",
-      "Amount",
-      "Recorded By",
-    ];
-    const rows = filtered.map((t) => [
-      t.date,
-      t.type,
-      t.status,
-      t.member_name || "",
-      t.category,
-      t.description,
-      t.proof_ref || "",
-      t.type === "contribution" ? t.amount : -t.amount,
-      t.created_by_email || "",
-    ]);
-    const csv = [headers, ...rows]
-      .map((row) => row.map(escapeCell).join(","))
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${group.name.toLowerCase().replace(/\s+/g, "-")}-ledger-${format(new Date(), "yyyy-MM-dd")}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(
+      `${group.name.toLowerCase().replace(/\s+/g, "-")}-ledger-${format(new Date(), "yyyy-MM-dd")}.csv`,
+      [
+        "Date",
+        "Type",
+        "Status",
+        "Member",
+        "Category",
+        "Description",
+        "Proof Ref",
+        "Amount",
+        "Recorded By",
+      ],
+      filtered.map((t) => [
+        t.date,
+        t.type,
+        t.status,
+        t.member_name || "",
+        t.category,
+        t.description,
+        t.proof_ref || "",
+        t.type === "contribution" ? t.amount : -t.amount,
+        t.created_by_email || "",
+      ])
+    );
   };
 
   return (
@@ -290,7 +281,7 @@ export function GroupLedgerTab({
           <>
             {/* Mobile App Card List */}
             <div className="space-y-2.5 sm:hidden">
-              {filtered.map((t) => {
+              {visibleTransactions.map((t) => {
                 const canModify =
                   isTreasurer ||
                   (t.status === "pending" &&
@@ -300,9 +291,11 @@ export function GroupLedgerTab({
                     key={t.id}
                     className="flex items-center justify-between gap-3 rounded-2xl bg-elevated/60 p-3.5"
                   >
-                    <div
+                    <button
+                      type="button"
+                      disabled={!canModify}
                       onClick={() => canModify && onEdit(t)}
-                      className={`flex min-w-0 flex-1 items-center gap-3 ${canModify ? "cursor-pointer" : ""}`}
+                      className={`flex min-w-0 flex-1 items-center gap-3 text-left ${canModify ? "cursor-pointer" : "cursor-default"}`}
                     >
                       <span
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
@@ -330,7 +323,7 @@ export function GroupLedgerTab({
                           {t.member_name ? ` · ${t.member_name}` : ` · ${t.category}`}
                         </p>
                       </div>
-                    </div>
+                    </button>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <span
                         className={`num text-sm font-extrabold ${
@@ -372,7 +365,7 @@ export function GroupLedgerTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line text-sm">
-                  {filtered.map((t) => {
+                  {visibleTransactions.map((t) => {
                     const canModify =
                       isTreasurer ||
                       (t.status === "pending" &&
@@ -458,6 +451,18 @@ export function GroupLedgerTab({
                 </tbody>
               </table>
             </div>
+
+            {filtered.length > visibleCount && (
+              <div className="mt-5 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                  className="rounded-full border border-line bg-elevated px-5 py-2 text-xs font-bold text-ink hover:opacity-85"
+                >
+                  Load more ({filtered.length - visibleCount} remaining)
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

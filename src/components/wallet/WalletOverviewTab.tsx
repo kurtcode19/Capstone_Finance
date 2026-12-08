@@ -690,10 +690,11 @@ export function WalletOverviewTab({
         ) : (
           <div className="space-y-2">
             {recentTx.map((t) => (
-              <div
+              <button
                 key={t.id}
+                type="button"
                 onClick={() => onEditTransaction(t)}
-                className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-elevated/55 px-3.5 py-3 transition-colors hover:bg-elevated"
+                className="flex w-full items-center justify-between gap-3 rounded-2xl bg-elevated/55 px-3.5 py-3 text-left transition-colors hover:bg-elevated"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span
@@ -732,7 +733,7 @@ export function WalletOverviewTab({
                   {t.type === "allowance" ? "+" : "-"}
                   {formatPeso(t.amount)}
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         )}

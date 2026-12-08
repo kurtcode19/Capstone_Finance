@@ -34,6 +34,23 @@ export type PersonalTransactionPayload = {
   note: string;
 };
 
+export type WalletTransfer = {
+  id: number;
+  from_wallet: WalletType;
+  to_wallet: WalletType;
+  amount: number;
+  date: string;
+  note: string;
+};
+
+export type WalletTransferPayload = {
+  from_wallet: WalletType;
+  to_wallet: WalletType;
+  amount: number;
+  date: string;
+  note: string;
+};
+
 export type SavingsGoal = {
   id: number;
   title: string;

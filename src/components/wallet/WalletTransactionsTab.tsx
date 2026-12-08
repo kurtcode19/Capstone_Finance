@@ -4,6 +4,7 @@ import {
   ArrowRightLeft,
   ArrowUpRight,
   CalendarPlus,
+  Download,
   Pencil,
   Receipt,
   Search,
@@ -11,26 +12,34 @@ import {
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ConfirmDialog, SegmentedControl, formatPeso } from "../ui";
+import { downloadCsv } from "../../lib/csv";
 import {
   WALLET_OPTIONS,
   type PersonalTransaction,
+  type WalletTransfer,
   type WalletType,
 } from "../../types";
 
+const PAGE_SIZE = 30;
+
 export function WalletTransactionsTab({
   transactions,
+  transfers,
   allowanceAmount,
   allowanceCycle,
   onLogAllowance,
   onEdit,
   onDelete,
+  onDeleteTransfer,
 }: {
   transactions: PersonalTransaction[];
+  transfers: WalletTransfer[];
   allowanceAmount: number;
   allowanceCycle: string;
   onLogAllowance: (wallet: WalletType) => Promise<void>;
   onEdit: (tx: PersonalTransaction) => void;
   onDelete: (id: number) => void;
+  onDeleteTransfer: (id: number) => void;
 }) {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<
@@ -39,8 +48,11 @@ export function WalletTransactionsTab({
   const [walletFilter, setWalletFilter] = useState<string>("all");
   const [allowanceWallet, setAllowanceWallet] = useState<WalletType>("cash");
   const [loggingAllowance, setLoggingAllowance] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [pendingDelete, setPendingDelete] =
     useState<PersonalTransaction | null>(null);
+  const [pendingDeleteTransfer, setPendingDeleteTransfer] =
+    useState<WalletTransfer | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -57,6 +69,24 @@ export function WalletTransactionsTab({
       );
     });
   }, [transactions, search, typeFilter, walletFilter]);
+
+  const visibleTransactions = filtered.slice(0, visibleCount);
+
+  const exportPersonalCsv = () => {
+    downloadCsv(
+      `my-wallet-transactions-${format(new Date(), "yyyy-MM-dd")}.csv`,
+      ["Date", "Type", "Wallet", "Category", "Description", "Linked Group", "Amount"],
+      filtered.map((t) => [
+        t.date,
+        t.type,
+        t.wallet.toUpperCase(),
+        t.category,
+        t.note || "",
+        t.linked_group_name || "",
+        t.type === "allowance" ? t.amount : -t.amount,
+      ])
+    );
+  };
 
   const handleQuickAllowance = async () => {
     setLoggingAllowance(true);
@@ -135,7 +165,7 @@ export function WalletTransactionsTab({
             </select>
           </div>
 
-          <div className="overflow-x-auto no-scrollbar">
+          <div className="flex flex-wrap items-center gap-3 overflow-x-auto no-scrollbar">
             <SegmentedControl
               options={[
                 { value: "all", label: "All" },
@@ -144,8 +174,21 @@ export function WalletTransactionsTab({
                 { value: "group_transfer", label: "Group" },
               ]}
               value={typeFilter}
-              onChange={setTypeFilter}
+              onChange={(v) => {
+                setTypeFilter(v);
+                setVisibleCount(PAGE_SIZE);
+              }}
             />
+            {filtered.length > 0 && (
+              <button
+                type="button"
+                onClick={exportPersonalCsv}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-elevated px-3.5 py-2 text-xs font-bold text-ink hover:opacity-85"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export CSV
+              </button>
+            )}
           </div>
         </div>
 
@@ -162,14 +205,15 @@ export function WalletTransactionsTab({
           <>
             {/* Mobile App Card List */}
             <div className="space-y-2.5 sm:hidden">
-              {filtered.map((t) => (
+              {visibleTransactions.map((t) => (
                 <div
                   key={t.id}
                   className="flex items-center justify-between gap-3 rounded-2xl bg-elevated/60 p-3.5"
                 >
-                  <div
+                  <button
+                    type="button"
                     onClick={() => onEdit(t)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3"
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
                     <span
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
@@ -196,7 +240,7 @@ export function WalletTransactionsTab({
                         {format(parseISO(t.date), "MMM d")} · {t.wallet.toUpperCase()} · {t.category}
                       </p>
                     </div>
-                  </div>
+                  </button>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <span
                       className={`num text-sm font-extrabold ${
@@ -233,7 +277,7 @@ export function WalletTransactionsTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line text-sm">
-                  {filtered.map((t) => (
+                  {visibleTransactions.map((t) => (
                     <tr
                       key={t.id}
                       className="transition-colors hover:bg-elevated/50"
@@ -299,9 +343,90 @@ export function WalletTransactionsTab({
                 </tbody>
               </table>
             </div>
+
+            {filtered.length > visibleCount && (
+              <div className="mt-5 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                  className="rounded-full border border-line bg-elevated px-5 py-2 text-xs font-bold text-ink hover:opacity-85"
+                >
+                  Load more ({filtered.length - visibleCount} remaining)
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>
+
+      {/* Wallet-to-Wallet Moves */}
+      {transfers.length > 0 && (
+        <div className="surface-card rounded-3xl p-5 sm:p-6">
+          <div className="mb-4">
+            <h3 className="text-base font-bold text-ink">
+              Wallet-to-wallet transfers
+            </h3>
+            <p className="text-xs text-muted">
+              Internal moves between Cash, GCash, Maya, and Bank (neutral to
+              total spending).
+            </p>
+          </div>
+          <div className="space-y-2">
+            {transfers.map((tr) => (
+              <div
+                key={tr.id}
+                className="flex items-center justify-between gap-3 rounded-2xl bg-elevated/55 px-4 py-3"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-butter/20 text-amber-500">
+                    <ArrowRightLeft className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-ink">
+                      {tr.from_wallet.toUpperCase()} → {tr.to_wallet.toUpperCase()}
+                      {tr.note ? ` · ${tr.note}` : ""}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {format(parseISO(tr.date), "MMM d, yyyy")}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="num text-sm font-extrabold text-ink">
+                    {formatPeso(tr.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Delete wallet transfer"
+                    onClick={() => setPendingDeleteTransfer(tr)}
+                    className="rounded-lg p-1.5 text-muted hover:bg-rose-500/15 hover:text-rose-500"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteTransfer)}
+        title="Delete wallet transfer"
+        message={
+          pendingDeleteTransfer
+            ? `Remove this ${formatPeso(pendingDeleteTransfer.amount)} transfer from ${pendingDeleteTransfer.from_wallet.toUpperCase()} to ${pendingDeleteTransfer.to_wallet.toUpperCase()}?`
+            : ""
+        }
+        confirmLabel="Delete"
+        onCancel={() => setPendingDeleteTransfer(null)}
+        onConfirm={() => {
+          if (pendingDeleteTransfer) {
+            onDeleteTransfer(pendingDeleteTransfer.id);
+            setPendingDeleteTransfer(null);
+          }
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingDelete)}
