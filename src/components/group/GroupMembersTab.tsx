@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Check, Copy, Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ConfirmDialog, formatPeso } from "../ui";
+import { StatusBadge } from "../icons/CategoryBadge";
 import type {
   GroupMember,
   GroupSummary,
@@ -270,9 +271,7 @@ export function GroupMembersTab({
                                 {m.display_name}
                               </span>
                               {m.role === "treasurer" && (
-                                <span className="rounded-full bg-periwinkle/20 px-2 py-0.5 text-[10px] font-bold text-periwinkle">
-                                  Treasurer
-                                </span>
+                                <StatusBadge variant="treasurer" />
                               )}
                             </div>
                             <p className="truncate text-xs text-muted">
@@ -407,9 +406,7 @@ export function GroupMembersTab({
                       {t.description || t.category}
                     </span>
                     {t.status === "pending" && (
-                      <span className="rounded-full bg-tangerine/20 px-2 py-0.5 text-[10px] font-bold text-tangerine">
-                        Pending
-                      </span>
+                      <StatusBadge variant="pending" />
                     )}
                   </div>
                   <p className="mt-0.5 text-xs text-muted">

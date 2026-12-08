@@ -11,6 +11,26 @@ export type AuthUser = {
   next_allowance_date: string | null;
 };
 
+export type UserWallet = {
+  id: number;
+  slug: string | null;
+  name: string;
+  kind: WalletType;
+  icon_key: string;
+  color_key: string;
+  is_archived: boolean;
+  sort_order: number;
+  balance: number;
+};
+
+export type UserWalletPayload = {
+  name: string;
+  kind: WalletType;
+  icon_key: string;
+  color_key: string;
+  initial_balance?: number;
+};
+
 // --- Personal Wallet ---
 export type PersonalTransaction = {
   id: number;
@@ -18,6 +38,10 @@ export type PersonalTransaction = {
   amount: number;
   category: string;
   wallet: WalletType;
+  wallet_id?: number | null;
+  wallet_name?: string | null;
+  wallet_icon?: string | null;
+  wallet_color?: string | null;
   linked_group_id: number | null;
   linked_group_tx_id: number | null;
   linked_group_name: string | null;
@@ -30,6 +54,7 @@ export type PersonalTransactionPayload = {
   amount: number;
   category: string;
   wallet: WalletType;
+  wallet_id?: number;
   date: string;
   note: string;
 };
@@ -38,14 +63,20 @@ export type WalletTransfer = {
   id: number;
   from_wallet: WalletType;
   to_wallet: WalletType;
+  from_wallet_id?: number | null;
+  to_wallet_id?: number | null;
+  from_wallet_name?: string;
+  to_wallet_name?: string;
   amount: number;
   date: string;
   note: string;
 };
 
 export type WalletTransferPayload = {
-  from_wallet: WalletType;
-  to_wallet: WalletType;
+  from_wallet?: WalletType;
+  to_wallet?: WalletType;
+  from_wallet_id?: number;
+  to_wallet_id?: number;
   amount: number;
   date: string;
   note: string;
@@ -82,6 +113,7 @@ export type WalletSummary = {
   totalInflow: number;
   totalOutflow: number;
   walletBreakdown: Record<WalletType, number>;
+  wallets?: UserWallet[];
   ringFencedSavings: number;
   pendingGroupObligations: number;
   daysUntilNextAllowance: number;
@@ -99,12 +131,13 @@ export type ContributeToGroupPayload = {
   groupId: number;
   amount: number;
   wallet: WalletType;
+  wallet_id?: number;
   date: string;
   proofRef?: string;
   note?: string;
 };
 
-// --- Multi-Tenant Groups ---
+// --- Shared Student Funds ---
 export type GroupSummary = {
   id: number;
   name: string;
@@ -162,7 +195,11 @@ export type GroupStats = {
   fundingGoal: number;
   splitMode: SplitMode;
   periodicDueAmount: number;
-  memberStats: { member_id?: number; name: string; total_contribution: number }[];
+  memberStats: {
+    member_id?: number;
+    name: string;
+    total_contribution: number;
+  }[];
   categoryBreakdown: { category: string; amount: number }[];
   dailyTrend: { date: string; amount: number }[];
   weeklyTrend: { week: string; amount: number }[];
@@ -197,29 +234,33 @@ export const WALLET_OPTIONS: { value: WalletType; label: string }[] = [
 ];
 
 export const PERSONAL_EXPENSE_CATEGORIES = [
-  "Food & Drinks",
-  "Transportation",
-  "School & Printing",
-  "Mobile Load/Data",
-  "Personal",
+  "Food & Coffee",
+  "Commute & Rides",
+  "School & Books",
+  "Dorm & Bills",
+  "Mobile & WiFi",
+  "Hangouts & Fun",
   "Subscriptions",
+  "Personal",
   "Other",
 ];
 
 export const CONTRIBUTION_CATEGORIES = [
-  "Weekly Contribution",
-  "Initial Pool",
-  "Milestone Top-Up",
+  "Weekly Share",
+  "Monthly Dues",
+  "Chip-In / Ambag",
+  "Event Fee",
   "Reimbursement",
   "Other Contribution",
 ];
 
 export const EXPENSE_CATEGORIES = [
-  "Hardware & Components",
-  "PCB & Fabrication",
-  "Software & Hosting",
-  "Shipping & Delivery",
-  "Printing & Documentation",
-  "Testing & Tools",
+  "Food & Supplies",
+  "Rent & Utilities",
+  "Events & Venues",
+  "Printing & Materials",
+  "Transport & Delivery",
+  "Tech & Subscriptions",
+  "Equipment & Parts",
   "General Expense",
 ];

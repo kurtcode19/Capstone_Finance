@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ConfirmDialog, SegmentedControl, formatPeso } from "../ui";
+import { CategoryBadge, StatusBadge } from "../icons/CategoryBadge";
 import { downloadCsv } from "../../lib/csv";
 import type { GroupSummary, GroupTransaction } from "../../types";
 
@@ -384,9 +385,7 @@ export function GroupLedgerTab({
                               {t.description || t.category}
                             </span>
                             {t.status === "pending" && (
-                              <span className="rounded-full bg-tangerine/20 px-2 py-0.5 text-[10px] font-bold text-tangerine">
-                                Pending
-                              </span>
+                              <StatusBadge variant="pending" />
                             )}
                           </div>
                           <div className="text-xs text-muted">
@@ -396,9 +395,7 @@ export function GroupLedgerTab({
                           </div>
                         </td>
                         <td className="whitespace-nowrap py-3.5 pr-4">
-                          <span className="inline-flex rounded-full bg-elevated px-2.5 py-0.5 text-xs font-semibold text-muted">
-                            {t.category}
-                          </span>
+                          <CategoryBadge category={t.category} />
                         </td>
                         <td className="whitespace-nowrap py-3.5 pr-4">
                           {t.type === "contribution" ? (

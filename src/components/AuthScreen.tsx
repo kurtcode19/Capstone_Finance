@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { ArrowRight, CheckCircle2, HelpCircle, Loader2, Moon, ShieldCheck, Sparkles, Sun, Wallet } from "lucide-react";
+import { ArrowRight, CheckCircle2, HelpCircle, Loader2, Moon, ShieldCheck, Sparkles, Sun } from "lucide-react";
 import { api } from "../lib/api";
+import { FinEzLogo, WalletEmblem } from "./icons/BrandBadges";
 import type { AuthUser, ToastHandler } from "../types";
 
 export function AuthScreen({
@@ -53,33 +54,37 @@ export function AuthScreen({
         <div className="pointer-events-none absolute bottom-32 right-24 h-3.5 w-3.5 rounded-full bg-butter" />
 
         <div className="relative z-10 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md ring-1 ring-white/25">
-            <Wallet className="h-5 w-5 text-white" />
+          <FinEzLogo size={42} className="shadow-lg" />
+          <div>
+            <span className="text-xl font-extrabold tracking-tight">FinEz</span>
+            <p className="text-[11px] font-medium text-indigo-100/80">
+              Student Finance, Simplified
+            </p>
           </div>
-          <span className="text-lg font-bold tracking-tight">
-            Capstone Finance
-          </span>
         </div>
 
         <div className="relative z-10 my-auto max-w-xl space-y-8 py-10">
           <div className="space-y-4">
             <h1 className="text-4xl font-extrabold leading-[1.12] tracking-tight text-white xl:text-5xl">
-              Personal allowance and group project funds, in one hub.
+              Your allowance, custom wallets, and shared funds — made effortless.
             </h1>
             <p className="max-w-md text-base leading-relaxed text-indigo-100/90">
-              Monitor your daily safe-to-spend across Cash, GCash, Maya, and
-              Bank — and settle capstone dues with one click.
+              Pace your daily baon across Cash, GCash, Maya, GoTyme, or any bank
+              — and split dorm bills, org dues, trips, or class projects cleanly.
             </p>
           </div>
 
           {/* Mini Preview Virtual Card */}
-          <div className="max-w-sm overflow-hidden rounded-3xl bg-[#181A22] shadow-2xl ring-1 ring-white/15">
+          <div className="max-w-sm overflow-hidden rounded-3xl bg-[#161822] shadow-2xl ring-1 ring-white/15">
             <div className="flex items-center justify-between bg-butter px-5 py-3.5 text-[#141625]">
               <div>
-                <p className="text-xs font-bold">Student Wallet</p>
-                <p className="num text-[11px] font-semibold opacity-70">
-                  Cash · GCash · Maya · Bank
-                </p>
+                <p className="text-xs font-extrabold">Student Wallet</p>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <WalletEmblem iconKey="cash" colorKey="emerald" size="sm" />
+                  <WalletEmblem iconKey="gcash" colorKey="sky" size="sm" />
+                  <WalletEmblem iconKey="maya" colorKey="teal" size="sm" />
+                  <WalletEmblem iconKey="gotyme" colorKey="cyan" size="sm" />
+                </div>
               </div>
               <Sparkles className="h-4 w-4" />
             </div>
@@ -91,8 +96,9 @@ export function AuthScreen({
                   <span className="ml-1 text-xs font-medium text-mint">/ day</span>
                 </p>
               </div>
-              <span className="rounded-full bg-mint/15 px-2.5 py-1 text-[11px] font-semibold text-mint">
-                Synced live
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-mint/15 px-2.5 py-1 text-[11px] font-semibold text-mint ring-1 ring-inset ring-mint/30">
+                <span className="h-1.5 w-1.5 rounded-full bg-mint" />
+                Balance synced
               </span>
             </div>
           </div>
@@ -100,21 +106,21 @@ export function AuthScreen({
           <ul className="space-y-3 text-sm text-indigo-50/90">
             <li className="flex items-center gap-2.5">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-mint" />
-              Automatic daily safe-to-spend synced with allowance &amp; group dues
+              Custom wallets with 1-tap balance sync &amp; smart SMS receipt paste
             </li>
             <li className="flex items-center gap-2.5">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-butter" />
-              Shared project treasuries with 6-character team invite codes
+              Shared funds for dorms, orgs, barkada trips, and group projects
             </li>
             <li className="flex items-center gap-2.5">
               <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-200" />
-              Atomic cross-ledger transfers from your wallet to any project
+              Automatic daily safe-to-spend synced with savings &amp; shared dues
             </li>
           </ul>
         </div>
 
         <p className="relative z-10 text-xs font-medium text-indigo-200/80">
-          Capstone Finance · Built for students &amp; capstone teams
+          FinEz · Built for everyday student money
         </p>
       </div>
 
@@ -166,28 +172,24 @@ export function AuthScreen({
         <div className="relative mb-6 overflow-hidden rounded-3xl bg-brand-600 p-6 text-white lg:hidden">
           <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-tangerine/40 blur-2xl" />
           <div className="relative z-10 flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25">
-              <Wallet className="h-4 w-4 text-white" />
-            </div>
-            <span className="text-base font-bold tracking-tight">
-              Capstone Finance
-            </span>
+            <FinEzLogo size={36} />
+            <span className="text-lg font-extrabold tracking-tight">FinEz</span>
           </div>
           <p className="relative z-10 mt-3 text-sm leading-relaxed text-indigo-100">
-            Track your daily allowance and settle group project funds from one
-            place.
+            Track your daily allowance, customize wallets, and manage shared
+            student funds from one place.
           </p>
         </div>
 
         <div className="mx-auto w-full max-w-sm">
           <div className="mb-6">
             <h2 className="text-2xl font-extrabold tracking-tight text-ink">
-              {isLogin ? "Welcome back" : "Create your account"}
+              {isLogin ? "Welcome back" : "Create your FinEz account"}
             </h2>
             <p className="mt-1.5 text-sm text-muted">
               {isLogin
-                ? "Sign in to open your personal wallet and group workspaces."
-                : "Set up your student wallet and shared project hub."}
+                ? "Sign in to open your student wallet and shared funds."
+                : "Set up your custom wallets and daily safe-to-spend in seconds."}
             </p>
           </div>
 

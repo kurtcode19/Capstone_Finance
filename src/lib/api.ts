@@ -15,6 +15,8 @@ import type {
   SavingsGoal,
   SavingsGoalPayload,
   SplitMode,
+  UserWallet,
+  UserWalletPayload,
   WalletSummary,
   WalletTransfer,
   WalletTransferPayload,
@@ -60,6 +62,57 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ currentPassword, newPassword }),
     }),
+  getWebhookToken: () => request<{ token: string }>("/api/auth/webhook-token"),
+  rotateWebhookToken: () =>
+    request<{ token: string }>("/api/auth/webhook-token/rotate", {
+      method: "POST",
+    }),
+
+  // Custom Wallets
+  getWallets: () => request<UserWallet[]>("/api/wallet/wallets"),
+  addWallet: (payload: UserWalletPayload) =>
+    request<UserWallet>("/api/wallet/wallets", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateWallet: (
+    id: number,
+    payload: Partial<UserWalletPayload> & { is_archived?: boolean }
+  ) =>
+    request<UserWallet>(`/api/wallet/wallets/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteWallet: (id: number) =>
+    request<{ success: boolean; archived: boolean }>(`/api/wallet/wallets/${id}`, {
+      method: "DELETE",
+    }),
+  reconcileWallet: (
+    id: number,
+    payload: { targetBalance: number; note?: string }
+  ) =>
+    request<{ adjusted: boolean; delta: number; newBalance: number }>(
+      `/api/wallet/wallets/${id}/reconcile`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
+  bulkImportTransactions: (
+    items: {
+      type: "allowance" | "expense";
+      amount: number;
+      wallet_id?: number;
+      wallet?: WalletType;
+      category?: string;
+      date: string;
+      note?: string;
+    }[]
+  ) =>
+    request<{ imported: number }>("/api/wallet/transactions/bulk", {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    }),
   updateProfile: (payload: {
     name?: string;
     allowance_amount?: number;
@@ -101,12 +154,12 @@ export const api = {
     request<{ success: boolean }>(`/api/wallet/transfers/${id}`, {
       method: "DELETE",
     }),
-  logQuickAllowance: (wallet: WalletType = "cash") =>
+  logQuickAllowance: (wallet: WalletType = "cash", walletId?: number) =>
     request<{ transaction: PersonalTransaction; nextAllowanceDate: string }>(
       "/api/wallet/quick-allowance",
       {
         method: "POST",
-        body: JSON.stringify({ wallet }),
+        body: JSON.stringify({ wallet, wallet_id: walletId }),
       }
     ),
   contributeToGroup: (payload: ContributeToGroupPayload) =>

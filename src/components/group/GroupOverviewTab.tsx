@@ -27,6 +27,7 @@ import {
 } from "recharts";
 import { format, parseISO } from "date-fns";
 import { CircularProgressRing, SegmentedControl, formatPeso } from "../ui";
+import { CategoryBadge, StatusBadge } from "../icons/CategoryBadge";
 import type {
   GroupMember,
   GroupStats,
@@ -120,7 +121,7 @@ export function GroupOverviewTab({
                     <Users className="h-4 w-4 text-white" />
                   </span>
                   <span className="text-xs font-bold text-indigo-100">
-                    Shared treasury balance
+                    Shared fund balance
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -539,7 +540,7 @@ export function GroupOverviewTab({
             <div>
               <h3 className="text-base font-bold text-ink">Recent activity</h3>
               <p className="text-xs text-muted">
-                Latest contributions and project expenses
+                Latest contributions and shared expenses
               </p>
             </div>
             {transactions.length > 0 && (
@@ -602,14 +603,14 @@ export function GroupOverviewTab({
                       )}
                     </span>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <p className="truncate text-sm font-bold text-ink">
                           {t.description || t.category}
                         </p>
-                        {t.status === "pending" && (
-                          <span className="rounded-full bg-tangerine/20 px-2 py-0.5 text-[10px] font-bold text-tangerine">
-                            Pending
-                          </span>
+                        {t.status === "pending" ? (
+                          <StatusBadge variant="pending" />
+                        ) : (
+                          <CategoryBadge category={t.category} />
                         )}
                       </div>
                       <p className="truncate text-xs text-muted">
@@ -644,7 +645,7 @@ export function GroupOverviewTab({
               Spending by category
             </h3>
             <p className="text-xs text-muted">
-              Where project funds have been spent
+              Where shared funds have been spent
             </p>
           </div>
 

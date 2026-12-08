@@ -62,8 +62,8 @@ export function CreateJoinGroupModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Group project workspace"
-      description="Create a new shared treasury or join an existing team with an invite code."
+      title="Shared student fund"
+      description="Start a shared fund for dorm bills, org dues, trips, or group projects—or join with an invite code."
     >
       <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-2xl bg-elevated p-1">
         <button
@@ -97,14 +97,14 @@ export function CreateJoinGroupModal({
               htmlFor="create-group-name"
               className="text-xs font-semibold text-muted"
             >
-              Project or group name
+              Shared fund name
             </label>
             <input
               id="create-group-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Thesis IoT Prototype"
+              placeholder="e.g. Dorm Room 304, Org Week Fund, Tagaytay Trip"
               className="field-input"
               autoFocus
               required

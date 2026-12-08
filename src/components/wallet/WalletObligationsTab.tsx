@@ -1,6 +1,7 @@
 import React from "react";
-import { ArrowRightLeft, CheckCircle2, Clock, Users } from "lucide-react";
+import { ArrowRightLeft, Clock, Users } from "lucide-react";
 import { formatPeso } from "../ui";
+import { StatusBadge } from "../icons/CategoryBadge";
 import type { GroupObligation } from "../../types";
 
 export function WalletObligationsTab({
@@ -26,7 +27,7 @@ export function WalletObligationsTab({
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="surface-card rounded-3xl p-5">
           <p className="text-xs font-semibold text-muted">
-            Total group commitments
+            Total shared fund commitments
           </p>
           <p className="num mt-1.5 text-2xl font-extrabold tracking-tight text-ink">
             {formatPeso(totalTarget)}
@@ -56,11 +57,11 @@ export function WalletObligationsTab({
         <div className="mb-5 flex items-center justify-between">
           <div>
             <h3 className="text-base font-bold text-ink">
-              Group project obligations
+              Shared fund obligations
             </h3>
             <p className="text-xs text-muted">
-              Paying from here deducts from your personal wallet and credits the
-              group treasury atomically.
+              Paying from here deducts from your chosen wallet and credits the
+              shared fund atomically.
             </p>
           </div>
         </div>
@@ -69,18 +70,18 @@ export function WalletObligationsTab({
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line py-16 text-center">
             <Users className="mb-3 h-8 w-8 text-subtle" />
             <p className="text-sm font-bold text-ink">
-              You haven&apos;t joined any group projects yet
+              You haven&apos;t joined any shared funds yet
             </p>
             <p className="mt-1 max-w-xs text-xs text-muted">
-              Create a project workspace or join a team using their 6-character
-              invite code.
+              Start a fund for dorm bills, org dues, barkada trips, or projects—or
+              join one using a 6-character invite code.
             </p>
             <button
               type="button"
               onClick={onCreateOrJoinGroup}
               className="mt-4 rounded-2xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-brand-700"
             >
-              Create or join a group
+              Create or join a shared fund
             </button>
           </div>
         ) : (
@@ -109,14 +110,12 @@ export function WalletObligationsTab({
                       </p>
                     </div>
                     {o.remaining > 0 ? (
-                      <span className="num rounded-full bg-tangerine/15 px-2.5 py-1 text-xs font-bold text-tangerine">
-                        {formatPeso(o.remaining, 0)} due
-                      </span>
+                      <StatusBadge
+                        variant="due"
+                        label={`${formatPeso(o.remaining, 0)} due`}
+                      />
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-mint/15 px-2.5 py-1 text-xs font-bold text-emerald-500">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Settled
-                      </span>
+                      <StatusBadge variant="settled" />
                     )}
                   </div>
 
@@ -154,7 +153,7 @@ export function WalletObligationsTab({
               <table className="w-full text-left">
                 <thead>
                   <tr className="border-b border-line text-xs font-semibold text-muted">
-                    <th className="pb-3 pr-4">Project</th>
+                    <th className="pb-3 pr-4">Shared fund</th>
                     <th className="pb-3 pr-4 text-right">Target share</th>
                     <th className="pb-3 pr-4 text-right">Paid</th>
                     <th className="pb-3 pr-4 text-right">Remaining</th>
@@ -175,9 +174,8 @@ export function WalletObligationsTab({
                         >
                           {o.groupName}
                         </button>
-                        <div className="mt-0.5 flex items-center gap-2 text-xs text-muted">
-                          <span className="capitalize">{o.role}</span>
-                          <span>·</span>
+                        <div className="mt-1 flex items-center gap-2 text-xs text-muted">
+                          <StatusBadge variant={o.role} />
                           <span>
                             {o.splitMode === "fixed_periodic"
                               ? "Fixed due"
@@ -205,10 +203,7 @@ export function WalletObligationsTab({
                             {formatPeso(o.remaining)}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-emerald-500">
-                            <CheckCircle2 className="h-4 w-4" />
-                            Settled
-                          </span>
+                          <StatusBadge variant="settled" />
                         )}
                       </td>
                       <td className="whitespace-nowrap py-4 pl-4 text-right">

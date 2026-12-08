@@ -4,15 +4,14 @@ import {
   ArrowDownLeft,
   ArrowRightLeft,
   ArrowUpRight,
-  Banknote,
-  Building2,
   CalendarClock,
   CalendarPlus,
+  ClipboardPaste,
   PiggyBank,
   Plus,
-  Smartphone,
+  RefreshCw,
+  SlidersHorizontal,
   Sparkles,
-  Wallet,
 } from "lucide-react";
 import {
   Area,
@@ -28,44 +27,14 @@ import {
 } from "recharts";
 import { format, parseISO } from "date-fns";
 import { CircularProgressRing, formatPeso } from "../ui";
+import { WalletEmblem } from "../icons/BrandBadges";
+import { CategoryBadge } from "../icons/CategoryBadge";
 import type {
   GroupObligation,
   PersonalTransaction,
+  UserWallet,
   WalletSummary,
-  WalletType,
 } from "../../types";
-
-const WALLET_META: {
-  key: WalletType;
-  label: string;
-  icon: React.ReactNode;
-  badgeClass: string;
-}[] = [
-  {
-    key: "cash",
-    label: "Cash",
-    icon: <Banknote className="h-4 w-4" />,
-    badgeClass: "bg-mint/20 text-emerald-500",
-  },
-  {
-    key: "gcash",
-    label: "GCash",
-    icon: <Smartphone className="h-4 w-4" />,
-    badgeClass: "bg-sky-500/15 text-sky-500",
-  },
-  {
-    key: "maya",
-    label: "Maya",
-    icon: <Wallet className="h-4 w-4" />,
-    badgeClass: "bg-teal-500/15 text-teal-500",
-  },
-  {
-    key: "bank",
-    label: "Bank",
-    icon: <Building2 className="h-4 w-4" />,
-    badgeClass: "bg-periwinkle/20 text-periwinkle",
-  },
-];
 
 const DONUT_COLORS = ["#76E5A6", "#F4E878", "#7C82F6", "#F97316", "#38BDF8", "#F472B6"];
 
@@ -73,9 +42,13 @@ export function WalletOverviewTab({
   userName,
   theme,
   summary,
+  wallets,
   obligations,
   transactions,
   onOpenQuickAdd,
+  onOpenImport,
+  onManageWallets,
+  onReconcileWallet,
   onPayGroup,
   onLogAllowance,
   onOpenSettings,
@@ -85,9 +58,13 @@ export function WalletOverviewTab({
   userName: string;
   theme: "dark" | "light";
   summary: WalletSummary | null;
+  wallets: UserWallet[];
   obligations: GroupObligation[];
   transactions: PersonalTransaction[];
   onOpenQuickAdd: () => void;
+  onOpenImport: () => void;
+  onManageWallets: () => void;
+  onReconcileWallet: (wallet: UserWallet) => void;
   onPayGroup: (groupId: number, amount: number) => void;
   onLogAllowance: () => Promise<void> | void;
   onOpenSettings: () => void;
@@ -258,7 +235,7 @@ export function WalletOverviewTab({
                       isLight ? "text-muted" : "text-slate-400"
                     }`}
                   >
-                    Group dues
+                    Shared dues
                   </p>
                   <p
                     className={`num mt-0.5 truncate text-sm font-bold ${
@@ -301,19 +278,12 @@ export function WalletOverviewTab({
             </button>
             <button
               type="button"
-              onClick={() =>
-                unpaidObligations.length > 0
-                  ? onPayGroup(
-                      unpaidObligations[0].groupId,
-                      unpaidObligations[0].remaining
-                    )
-                  : onNavigateTab("obligations")
-              }
-              title="Pay group dues"
-              aria-label="Pay group dues"
+              onClick={onOpenImport}
+              title="Paste SMS receipt or upload CSV"
+              aria-label="Paste receipt or upload CSV"
               className="flex flex-1 items-center justify-center rounded-2xl bg-periwinkle text-white shadow-sm transition-transform hover:brightness-105 active:scale-95"
             >
-              <ArrowRightLeft className="h-5 w-5" />
+              <ClipboardPaste className="h-5 w-5" />
             </button>
           </div>
         </div>
@@ -394,11 +364,11 @@ export function WalletOverviewTab({
             </span>
             <div>
               <p className="text-sm font-bold text-ink">
-                {formatPeso(pendingDues)} in remaining group contributions
+                {formatPeso(pendingDues)} in remaining shared fund dues
               </p>
               <p className="mt-0.5 text-xs text-muted">
                 Across {unpaidObligations.length}{" "}
-                {unpaidObligations.length === 1 ? "project" : "projects"} (
+                {unpaidObligations.length === 1 ? "fund" : "funds"} (
                 {unpaidObligations.map((o) => o.groupName).join(", ")})
               </p>
             </div>
@@ -428,47 +398,71 @@ export function WalletOverviewTab({
         </div>
       )}
 
-      {/* Wallets Row (Compact 2x2 on Mobile App, 4-col on Desktop Web) */}
+      {/* Customizable Wallets Row with 1-Tap Balance Sync */}
       <div>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-ink">Your wallets</h2>
-          <button
-            type="button"
-            onClick={() => onNavigateTab("pockets")}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-periwinkle hover:underline"
-          >
-            <PiggyBank className="h-3.5 w-3.5" />
-            Savings pockets
-          </button>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-bold text-ink">Your wallets</h2>
+            <span className="rounded-full bg-elevated px-2 py-0.5 text-[11px] font-semibold text-muted">
+              {wallets.length}
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onManageWallets}
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-bold text-ink transition-colors hover:border-periwinkle hover:bg-elevated"
+            >
+              <SlidersHorizontal className="h-3 w-3 text-periwinkle" />
+              Customize
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("pockets")}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-periwinkle hover:underline"
+            >
+              <PiggyBank className="h-3.5 w-3.5" />
+              Savings pockets
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-          {WALLET_META.map((w) => {
-            const val = summary?.walletBreakdown?.[w.key] || 0;
-            return (
-              <div
-                key={w.key}
-                className="surface-card rounded-3xl p-4 sm:p-5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-muted">
-                    {w.label}
-                  </span>
-                  <span
-                    className={`flex h-9 w-9 items-center justify-center rounded-2xl ${w.badgeClass}`}
-                  >
-                    {w.icon}
+          {wallets.map((w) => (
+            <div
+              key={w.id}
+              className="surface-card group flex flex-col justify-between rounded-3xl p-4 sm:p-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <WalletEmblem
+                    iconKey={w.icon_key}
+                    colorKey={w.color_key}
+                    size="md"
+                  />
+                  <span className="truncate text-xs font-bold text-ink">
+                    {w.name}
                   </span>
                 </div>
-                <p
-                  className={`num mt-3 text-lg font-extrabold tracking-tight sm:text-xl ${
-                    val < 0 ? "text-rose-500" : "text-ink"
-                  }`}
+                <button
+                  type="button"
+                  onClick={() => onReconcileWallet(w)}
+                  title={`Sync ${w.name} balance`}
+                  aria-label={`Sync ${w.name} balance`}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-elevated/80 px-2 py-1 text-[10px] font-bold text-muted transition-colors hover:bg-brand-600 hover:text-white"
                 >
-                  {formatPeso(val)}
-                </p>
+                  <RefreshCw className="h-2.5 w-2.5" />
+                  Sync
+                </button>
               </div>
-            );
-          })}
+              <p
+                className={`num mt-3.5 text-lg font-extrabold tracking-tight sm:text-xl ${
+                  w.balance < 0 ? "text-rose-500" : "text-ink"
+                }`}
+              >
+                {formatPeso(w.balance)}
+              </p>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -715,12 +709,15 @@ export function WalletOverviewTab({
                     )}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-ink">
-                      {t.note || t.category}
-                    </p>
-                    <p className="truncate text-xs text-muted">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-bold text-ink">
+                        {t.note || t.category}
+                      </p>
+                      <CategoryBadge category={t.category} />
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-muted">
                       {format(parseISO(t.date), "MMM d, yyyy")} ·{" "}
-                      {t.wallet.toUpperCase()}
+                      {t.wallet_name || t.wallet.toUpperCase()}
                       {t.linked_group_name ? ` · ${t.linked_group_name}` : ""}
                     </p>
                   </div>

@@ -1,11 +1,11 @@
 {
-  "name": "Capstone Finance",
-  "short_name": "Capstone",
-  "description": "Personal allowance and shared capstone project treasury tracker.",
+  "name": "FinEz — Student Finance & Shared Funds",
+  "short_name": "FinEz",
+  "description": "Effortless student wallet, allowance pacing, and shared funds tracker.",
   "start_url": "/wallet/overview",
   "display": "standalone",
-  "background_color": "#121318",
-  "theme_color": "#121318",
+  "background_color": "#111319",
+  "theme_color": "#111319",
   "icons": [
     {
       "src": "/favicon.svg",

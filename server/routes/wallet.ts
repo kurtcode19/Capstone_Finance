@@ -7,7 +7,7 @@ import {
   isValid,
   parseISO,
 } from "date-fns";
-import { getDb } from "../db.js";
+import { ensureDefaultWalletsForUser, getDb } from "../db.js";
 import { requireAuth, type AuthenticatedRequest } from "../auth.js";
 import {
   fromCentavos,
@@ -23,6 +23,47 @@ import {
 export const walletRouter = Router();
 walletRouter.use(requireAuth);
 
+const VALID_ICON_KEYS = new Set([
+  "cash",
+  "gcash",
+  "maya",
+  "gotyme",
+  "seabank",
+  "bpi",
+  "bdo",
+  "shopeepay",
+  "bank",
+  "beep",
+  "coinjar",
+  "card",
+  "scholarship",
+]);
+
+const VALID_COLOR_KEYS = new Set([
+  "emerald",
+  "sky",
+  "teal",
+  "indigo",
+  "amber",
+  "rose",
+  "violet",
+  "orange",
+  "cyan",
+  "slate",
+]);
+
+export interface UserWalletRecord {
+  id: number;
+  slug: string | null;
+  name: string;
+  kind: "cash" | "gcash" | "maya" | "bank";
+  icon_key: string;
+  color_key: string;
+  is_archived: boolean;
+  sort_order: number;
+  balance: number;
+}
+
 export interface GroupObligation {
   groupId: number;
   groupName: string;
@@ -34,11 +75,207 @@ export interface GroupObligation {
   remaining: number;
 }
 
+export async function getUserWalletsWithBalances(
+  userId: number,
+  includeArchived = false
+): Promise<{
+  wallets: UserWalletRecord[];
+  walletBreakdown: Record<string, number>;
+}> {
+  const db = getDb();
+  await ensureDefaultWalletsForUser(userId, db);
+
+  const [walletsRes, txRes, transferRes] = await Promise.all([
+    db.execute({
+      sql: `
+        SELECT id, slug, name, kind, icon_key, color_key, is_archived, sort_order
+        FROM user_wallets
+        WHERE user_id = ?
+        ORDER BY is_archived ASC, sort_order ASC, id ASC
+      `,
+      args: [userId],
+    }),
+    db.execute({
+      sql: "SELECT type, amount, wallet, wallet_id FROM personal_transactions WHERE user_id = ?",
+      args: [userId],
+    }),
+    db.execute({
+      sql: "SELECT from_wallet, to_wallet, from_wallet_id, to_wallet_id, amount FROM wallet_transfers WHERE user_id = ?",
+      args: [userId],
+    }),
+  ]);
+
+  const byId = new Map<number, number>();
+  const slugToId = new Map<string, number>();
+  const kindToId = new Map<string, number>();
+
+  for (const w of walletsRes.rows) {
+    const id = Number(w.id);
+    byId.set(id, 0);
+    if (w.slug) slugToId.set(String(w.slug).toLowerCase(), id);
+    const kind = String(w.kind).toLowerCase();
+    if (!kindToId.has(kind)) kindToId.set(kind, id);
+  }
+
+  const walletKindCents: Record<string, number> = {
+    cash: 0,
+    gcash: 0,
+    maya: 0,
+    bank: 0,
+  };
+
+  for (const t of txRes.rows) {
+    const cents = toCentavos(Number(t.amount));
+    const sign = String(t.type) === "allowance" ? 1 : -1;
+    const kind = String(t.wallet || "cash").toLowerCase();
+    walletKindCents[kind] = (walletKindCents[kind] || 0) + sign * cents;
+
+    const wid =
+      t.wallet_id !== null
+        ? Number(t.wallet_id)
+        : slugToId.get(kind) ?? kindToId.get(kind) ?? null;
+    if (wid !== null && byId.has(wid)) {
+      byId.set(wid, (byId.get(wid) || 0) + sign * cents);
+    }
+  }
+
+  for (const tr of transferRes.rows) {
+    const cents = toCentavos(Number(tr.amount));
+    const fromKind = String(tr.from_wallet || "cash").toLowerCase();
+    const toKind = String(tr.to_wallet || "cash").toLowerCase();
+    walletKindCents[fromKind] = (walletKindCents[fromKind] || 0) - cents;
+    walletKindCents[toKind] = (walletKindCents[toKind] || 0) + cents;
+
+    const fromId =
+      tr.from_wallet_id !== null
+        ? Number(tr.from_wallet_id)
+        : slugToId.get(fromKind) ?? kindToId.get(fromKind) ?? null;
+    const toId =
+      tr.to_wallet_id !== null
+        ? Number(tr.to_wallet_id)
+        : slugToId.get(toKind) ?? kindToId.get(toKind) ?? null;
+
+    if (fromId !== null && byId.has(fromId)) {
+      byId.set(fromId, (byId.get(fromId) || 0) - cents);
+    }
+    if (toId !== null && byId.has(toId)) {
+      byId.set(toId, (byId.get(toId) || 0) + cents);
+    }
+  }
+
+  const wallets: UserWalletRecord[] = [];
+  for (const w of walletsRes.rows) {
+    const archived = Boolean(Number(w.is_archived || 0));
+    if (!includeArchived && archived) continue;
+    const id = Number(w.id);
+    wallets.push({
+      id,
+      slug: w.slug === null ? null : String(w.slug),
+      name: String(w.name),
+      kind: String(w.kind || "cash") as "cash" | "gcash" | "maya" | "bank",
+      icon_key: String(w.icon_key || "cash"),
+      color_key: String(w.color_key || "emerald"),
+      is_archived: archived,
+      sort_order: Number(w.sort_order || 0),
+      balance: fromCentavos(byId.get(id) || 0),
+    });
+  }
+
+  const walletBreakdown: Record<string, number> = {};
+  for (const [k, cents] of Object.entries(walletKindCents)) {
+    walletBreakdown[k] = fromCentavos(cents);
+  }
+
+  return { wallets, walletBreakdown };
+}
+
+export async function resolveUserWallet(
+  userId: number,
+  walletIdInput: unknown,
+  walletHintInput: unknown
+): Promise<{
+  id: number;
+  name: string;
+  kind: "cash" | "gcash" | "maya" | "bank";
+  icon_key: string;
+  color_key: string;
+} | null> {
+  const db = getDb();
+  await ensureDefaultWalletsForUser(userId, db);
+
+  const parsedId = parsePositiveId(walletIdInput);
+  if (parsedId) {
+    const res = await db.execute({
+      sql: "SELECT id, name, kind, icon_key, color_key FROM user_wallets WHERE id = ? AND user_id = ? LIMIT 1",
+      args: [parsedId, userId],
+    });
+    if (res.rows.length > 0) {
+      const r = res.rows[0];
+      return {
+        id: Number(r.id),
+        name: String(r.name),
+        kind: String(r.kind) as "cash" | "gcash" | "maya" | "bank",
+        icon_key: String(r.icon_key),
+        color_key: String(r.color_key),
+      };
+    }
+    return null;
+  }
+
+  const hint =
+    typeof walletHintInput === "string"
+      ? walletHintInput.trim().toLowerCase()
+      : "";
+
+  const allRes = await db.execute({
+    sql: "SELECT id, slug, name, kind, icon_key, color_key, is_archived FROM user_wallets WHERE user_id = ? ORDER BY is_archived ASC, sort_order ASC, id ASC",
+    args: [userId],
+  });
+  if (allRes.rows.length === 0) return null;
+
+  if (hint) {
+    const match =
+      allRes.rows.find(
+        (r) =>
+          (r.slug && String(r.slug).toLowerCase() === hint) ||
+          String(r.name).toLowerCase() === hint
+      ) ||
+      allRes.rows.find(
+        (r) =>
+          String(r.icon_key).toLowerCase() === hint ||
+          String(r.name).toLowerCase().includes(hint)
+      ) ||
+      allRes.rows.find((r) => String(r.kind).toLowerCase() === hint);
+
+    if (match) {
+      return {
+        id: Number(match.id),
+        name: String(match.name),
+        kind: String(match.kind) as "cash" | "gcash" | "maya" | "bank",
+        icon_key: String(match.icon_key),
+        color_key: String(match.color_key),
+      };
+    }
+
+    if (!VALID_WALLETS.has(hint)) {
+      return null;
+    }
+  }
+
+  const first = allRes.rows[0];
+  return {
+    id: Number(first.id),
+    name: String(first.name),
+    kind: String(first.kind) as "cash" | "gcash" | "maya" | "bank",
+    icon_key: String(first.icon_key),
+    color_key: String(first.color_key),
+  };
+}
+
 export async function computeUserObligations(
   userId: number
 ): Promise<GroupObligation[]> {
   const db = getDb();
-  // Single aggregated query — eliminates N+1 per-group queries
   const result = await db.execute({
     sql: `
       SELECT
@@ -96,37 +333,349 @@ export async function computeUserObligations(
   });
 }
 
+// --- Custom Wallets CRUD + 1-Tap Reconcile ---
+walletRouter.get("/wallets", async (req: AuthenticatedRequest, res) => {
+  try {
+    const includeArchived = req.query.includeArchived === "1";
+    const { wallets } = await getUserWalletsWithBalances(
+      req.user!.id,
+      includeArchived
+    );
+    res.json(wallets);
+  } catch (err: unknown) {
+    console.error("Fetch wallets error:", err);
+    res.status(500).json({ error: "Failed to load wallets." });
+  }
+});
+
+walletRouter.post("/wallets", async (req: AuthenticatedRequest, res) => {
+  const userId = req.user!.id;
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const kind =
+    typeof req.body?.kind === "string" &&
+    VALID_WALLETS.has(req.body.kind.toLowerCase())
+      ? (req.body.kind.toLowerCase() as "cash" | "gcash" | "maya" | "bank")
+      : "bank";
+  const iconKey =
+    typeof req.body?.icon_key === "string" &&
+    VALID_ICON_KEYS.has(req.body.icon_key.toLowerCase())
+      ? req.body.icon_key.toLowerCase()
+      : kind;
+  const colorKey =
+    typeof req.body?.color_key === "string" &&
+    VALID_COLOR_KEYS.has(req.body.color_key.toLowerCase())
+      ? req.body.color_key.toLowerCase()
+      : "indigo";
+  const initialBalance =
+    req.body?.initial_balance !== undefined && req.body?.initial_balance !== ""
+      ? roundMoney(Number(req.body.initial_balance))
+      : 0;
+
+  if (!name || name.length > 40) {
+    return res
+      .status(400)
+      .json({ error: "Wallet name must be 1 to 40 characters." });
+  }
+  if (!Number.isFinite(initialBalance) || initialBalance < 0) {
+    return res
+      .status(400)
+      .json({ error: "Starting balance cannot be negative." });
+  }
+
+  try {
+    const db = getDb();
+    await ensureDefaultWalletsForUser(userId, db);
+
+    const countRes = await db.execute({
+      sql: "SELECT COUNT(*) AS cnt, COALESCE(MAX(sort_order), 0) AS max_sort FROM user_wallets WHERE user_id = ? AND is_archived = 0",
+      args: [userId],
+    });
+    if (Number(countRes.rows[0]?.cnt || 0) >= 20) {
+      return res.status(400).json({
+        error: "You can have up to 20 active wallets. Archive an unused one first.",
+      });
+    }
+    const nextSort = Number(countRes.rows[0]?.max_sort || 0) + 1;
+
+    const tx = await db.transaction("write");
+    try {
+      const inserted = await tx.execute({
+        sql: `
+          INSERT INTO user_wallets (user_id, slug, name, kind, icon_key, color_key, is_archived, sort_order)
+          VALUES (?, NULL, ?, ?, ?, ?, 0, ?)
+          RETURNING id, slug, name, kind, icon_key, color_key, is_archived, sort_order
+        `,
+        args: [userId, name, kind, iconKey, colorKey, nextSort],
+      });
+      const r = inserted.rows[0];
+      const walletId = Number(r.id);
+
+      if (initialBalance > 0) {
+        await tx.execute({
+          sql: `
+            INSERT INTO personal_transactions (user_id, type, amount, category, wallet, wallet_id, date, note)
+            VALUES (?, 'allowance', ?, 'Opening Balance', ?, ?, ?, ?)
+          `,
+          args: [
+            userId,
+            initialBalance,
+            kind,
+            walletId,
+            getTodayInManila(),
+            `Opening balance for ${name}`,
+          ],
+        });
+      }
+
+      await tx.commit();
+      res.status(201).json({
+        id: walletId,
+        slug: null,
+        name: String(r.name),
+        kind: String(r.kind),
+        icon_key: String(r.icon_key),
+        color_key: String(r.color_key),
+        is_archived: false,
+        sort_order: Number(r.sort_order),
+        balance: initialBalance,
+      });
+    } catch (innerErr) {
+      await tx.rollback();
+      throw innerErr;
+    }
+  } catch (err: unknown) {
+    console.error("Create wallet error:", err);
+    res.status(500).json({ error: "Failed to create wallet." });
+  }
+});
+
+walletRouter.patch("/wallets/:id", async (req: AuthenticatedRequest, res) => {
+  const walletId = parsePositiveId(req.params.id);
+  if (!walletId) return res.status(400).json({ error: "Invalid wallet ID." });
+
+  try {
+    const db = getDb();
+    const existingRes = await db.execute({
+      sql: "SELECT id, name, kind, icon_key, color_key, is_archived FROM user_wallets WHERE id = ? AND user_id = ?",
+      args: [walletId, req.user!.id],
+    });
+    if (existingRes.rows.length === 0) {
+      return res.status(404).json({ error: "Wallet not found." });
+    }
+    const cur = existingRes.rows[0];
+
+    const name =
+      typeof req.body?.name === "string" && req.body.name.trim()
+        ? req.body.name.trim().slice(0, 40)
+        : String(cur.name);
+    const kind =
+      typeof req.body?.kind === "string" &&
+      VALID_WALLETS.has(req.body.kind.toLowerCase())
+        ? req.body.kind.toLowerCase()
+        : String(cur.kind);
+    const iconKey =
+      typeof req.body?.icon_key === "string" &&
+      VALID_ICON_KEYS.has(req.body.icon_key.toLowerCase())
+        ? req.body.icon_key.toLowerCase()
+        : String(cur.icon_key);
+    const colorKey =
+      typeof req.body?.color_key === "string" &&
+      VALID_COLOR_KEYS.has(req.body.color_key.toLowerCase())
+        ? req.body.color_key.toLowerCase()
+        : String(cur.color_key);
+    const isArchived =
+      req.body?.is_archived !== undefined
+        ? req.body.is_archived
+          ? 1
+          : 0
+        : Number(cur.is_archived || 0);
+
+    if (isArchived === 1 && Number(cur.is_archived || 0) === 0) {
+      const activeCnt = await db.execute({
+        sql: "SELECT COUNT(*) AS cnt FROM user_wallets WHERE user_id = ? AND is_archived = 0",
+        args: [req.user!.id],
+      });
+      if (Number(activeCnt.rows[0]?.cnt || 0) <= 1) {
+        return res
+          .status(400)
+          .json({ error: "Keep at least one active wallet." });
+      }
+    }
+
+    const updated = await db.execute({
+      sql: `
+        UPDATE user_wallets
+        SET name = ?, kind = ?, icon_key = ?, color_key = ?, is_archived = ?
+        WHERE id = ? AND user_id = ?
+        RETURNING id, slug, name, kind, icon_key, color_key, is_archived, sort_order
+      `,
+      args: [name, kind, iconKey, colorKey, isArchived, walletId, req.user!.id],
+    });
+    const r = updated.rows[0];
+    res.json({
+      id: Number(r.id),
+      slug: r.slug === null ? null : String(r.slug),
+      name: String(r.name),
+      kind: String(r.kind),
+      icon_key: String(r.icon_key),
+      color_key: String(r.color_key),
+      is_archived: Boolean(Number(r.is_archived || 0)),
+      sort_order: Number(r.sort_order || 0),
+    });
+  } catch (err: unknown) {
+    console.error("Update wallet error:", err);
+    res.status(500).json({ error: "Failed to update wallet." });
+  }
+});
+
+walletRouter.delete("/wallets/:id", async (req: AuthenticatedRequest, res) => {
+  const walletId = parsePositiveId(req.params.id);
+  if (!walletId) return res.status(400).json({ error: "Invalid wallet ID." });
+
+  try {
+    const db = getDb();
+    const activeCnt = await db.execute({
+      sql: "SELECT COUNT(*) AS cnt FROM user_wallets WHERE user_id = ? AND is_archived = 0",
+      args: [req.user!.id],
+    });
+    const targetRes = await db.execute({
+      sql: "SELECT is_archived FROM user_wallets WHERE id = ? AND user_id = ?",
+      args: [walletId, req.user!.id],
+    });
+    if (targetRes.rows.length === 0) {
+      return res.status(404).json({ error: "Wallet not found." });
+    }
+    if (
+      Number(targetRes.rows[0].is_archived || 0) === 0 &&
+      Number(activeCnt.rows[0]?.cnt || 0) <= 1
+    ) {
+      return res
+        .status(400)
+        .json({ error: "You must keep at least one active wallet." });
+    }
+
+    const usageRes = await db.execute({
+      sql: `
+        SELECT
+          (SELECT COUNT(*) FROM personal_transactions WHERE user_id = ? AND wallet_id = ?) +
+          (SELECT COUNT(*) FROM wallet_transfers WHERE user_id = ? AND (from_wallet_id = ? OR to_wallet_id = ?)) AS cnt
+      `,
+      args: [req.user!.id, walletId, req.user!.id, walletId, walletId],
+    });
+
+    if (Number(usageRes.rows[0]?.cnt || 0) > 0) {
+      // Preserve historical ledger references by archiving instead of hard deleting
+      await db.execute({
+        sql: "UPDATE user_wallets SET is_archived = 1 WHERE id = ? AND user_id = ?",
+        args: [walletId, req.user!.id],
+      });
+      return res.json({ success: true, archived: true });
+    }
+
+    await db.execute({
+      sql: "DELETE FROM user_wallets WHERE id = ? AND user_id = ?",
+      args: [walletId, req.user!.id],
+    });
+    res.json({ success: true, archived: false });
+  } catch (err: unknown) {
+    console.error("Delete wallet error:", err);
+    res.status(500).json({ error: "Failed to remove wallet." });
+  }
+});
+
+// 1-Tap Balance Sync (Reconcile real balance with tracked balance)
+walletRouter.post(
+  "/wallets/:id/reconcile",
+  async (req: AuthenticatedRequest, res) => {
+    const walletId = parsePositiveId(req.params.id);
+    if (!walletId) return res.status(400).json({ error: "Invalid wallet ID." });
+
+    const targetBalance = roundMoney(Number(req.body?.targetBalance));
+    const note =
+      typeof req.body?.note === "string" && req.body.note.trim()
+        ? req.body.note.trim().slice(0, 200)
+        : "Balance sync adjustment";
+
+    if (!Number.isFinite(targetBalance)) {
+      return res
+        .status(400)
+        .json({ error: "Please enter a valid target balance." });
+    }
+
+    try {
+      const { wallets } = await getUserWalletsWithBalances(req.user!.id, true);
+      const target = wallets.find((w) => w.id === walletId);
+      if (!target) {
+        return res.status(404).json({ error: "Wallet not found." });
+      }
+
+      const currentCents = toCentavos(target.balance);
+      const targetCents = toCentavos(targetBalance);
+      const deltaCents = targetCents - currentCents;
+
+      if (deltaCents === 0) {
+        return res.json({
+          adjusted: false,
+          delta: 0,
+          newBalance: fromCentavos(currentCents),
+        });
+      }
+
+      const type = deltaCents > 0 ? "allowance" : "expense";
+      const amount = fromCentavos(Math.abs(deltaCents));
+      const db = getDb();
+
+      await db.execute({
+        sql: `
+          INSERT INTO personal_transactions (user_id, type, amount, category, wallet, wallet_id, date, note)
+          VALUES (?, ?, ?, 'Balance Sync', ?, ?, ?, ?)
+        `,
+        args: [
+          req.user!.id,
+          type,
+          amount,
+          target.kind,
+          target.id,
+          getTodayInManila(),
+          note,
+        ],
+      });
+
+      res.status(201).json({
+        adjusted: true,
+        delta: fromCentavos(deltaCents),
+        newBalance: fromCentavos(targetCents),
+      });
+    } catch (err: unknown) {
+      console.error("Reconcile wallet error:", err);
+      res.status(500).json({ error: "Failed to sync wallet balance." });
+    }
+  }
+);
+
 walletRouter.get("/summary", async (req: AuthenticatedRequest, res) => {
   const userId = req.user!.id;
   try {
     const db = getDb();
-    const [userRes, txRes, transferRes, goalsRes, obligations] =
+    await ensureDefaultWalletsForUser(userId, db);
+
+    const [userRes, txRes, walletState, goalsRes, obligations] =
       await Promise.all([
         db.execute({
           sql: "SELECT allowance_amount, allowance_cycle, next_allowance_date FROM users WHERE id = ?",
           args: [userId],
         }),
         db.execute({
-          sql: "SELECT type, amount, category, wallet, date FROM personal_transactions WHERE user_id = ?",
+          sql: "SELECT type, amount, category, date FROM personal_transactions WHERE user_id = ?",
           args: [userId],
         }),
-        db.execute({
-          sql: "SELECT from_wallet, to_wallet, amount FROM wallet_transfers WHERE user_id = ?",
-          args: [userId],
-        }),
+        getUserWalletsWithBalances(userId, false),
         db.execute({
           sql: "SELECT COALESCE(SUM(saved_amount), 0) AS total_saved FROM savings_goals WHERE user_id = ?",
           args: [userId],
         }),
         computeUserObligations(userId),
       ]);
-
-    const walletCents: Record<string, number> = {
-      cash: 0,
-      gcash: 0,
-      maya: 0,
-      bank: 0,
-    };
 
     let totalInflowCents = 0;
     let totalOutflowCents = 0;
@@ -136,14 +685,11 @@ walletRouter.get("/summary", async (req: AuthenticatedRequest, res) => {
     for (const t of txRes.rows) {
       const cents = toCentavos(Number(t.amount));
       const type = String(t.type);
-      const wallet = String(t.wallet || "cash");
 
       if (type === "allowance") {
         totalInflowCents += cents;
-        walletCents[wallet] = (walletCents[wallet] || 0) + cents;
       } else {
         totalOutflowCents += cents;
-        walletCents[wallet] = (walletCents[wallet] || 0) - cents;
         const cat = String(t.category || "Personal");
         categoryCents[cat] = (categoryCents[cat] || 0) + cents;
 
@@ -161,22 +707,8 @@ walletRouter.get("/summary", async (req: AuthenticatedRequest, res) => {
       }
     }
 
-    // Apply internal wallet-to-wallet transfers (shifts pocket balances without distorting inflow/outflow)
-    for (const tr of transferRes.rows) {
-      const cents = toCentavos(Number(tr.amount));
-      const fromW = String(tr.from_wallet);
-      const toW = String(tr.to_wallet);
-      walletCents[fromW] = (walletCents[fromW] || 0) - cents;
-      walletCents[toW] = (walletCents[toW] || 0) + cents;
-    }
-
     const totalInflow = fromCentavos(totalInflowCents);
     const totalOutflow = fromCentavos(totalOutflowCents);
-    const walletBreakdown: Record<string, number> = {};
-    for (const key of Object.keys(walletCents)) {
-      walletBreakdown[key] = fromCentavos(walletCents[key]);
-    }
-
     const personalBalanceCents = totalInflowCents - totalOutflowCents;
     const ringFencedSavingsCents = toCentavos(
       Number(goalsRes.rows[0]?.total_saved || 0)
@@ -230,7 +762,8 @@ walletRouter.get("/summary", async (req: AuthenticatedRequest, res) => {
       personalBalance,
       totalInflow,
       totalOutflow,
-      walletBreakdown,
+      walletBreakdown: walletState.walletBreakdown,
+      wallets: walletState.wallets,
       ringFencedSavings,
       pendingGroupObligations,
       daysUntilNextAllowance,
@@ -255,7 +788,7 @@ walletRouter.get("/obligations", async (req: AuthenticatedRequest, res) => {
     res.json(obligations);
   } catch (err: unknown) {
     console.error("Wallet obligations error:", err);
-    res.status(500).json({ error: "Failed to load group obligations." });
+    res.status(500).json({ error: "Failed to load shared fund obligations." });
   }
 });
 
@@ -280,12 +813,17 @@ walletRouter.get("/transactions", async (req: AuthenticatedRequest, res) => {
           pt.amount,
           pt.category,
           pt.wallet,
+          pt.wallet_id,
+          uw.name AS wallet_name,
+          uw.icon_key AS wallet_icon,
+          uw.color_key AS wallet_color,
           pt.linked_group_id,
           pt.linked_group_tx_id,
           g.name AS linked_group_name,
           pt.date,
           pt.note
         FROM personal_transactions pt
+        LEFT JOIN user_wallets uw ON uw.id = pt.wallet_id
         LEFT JOIN groups g ON g.id = pt.linked_group_id
         WHERE pt.user_id = ?
         ORDER BY pt.date DESC, pt.id DESC${limitClause}
@@ -299,6 +837,10 @@ walletRouter.get("/transactions", async (req: AuthenticatedRequest, res) => {
       amount: Number(r.amount),
       category: String(r.category),
       wallet: String(r.wallet) as "cash" | "gcash" | "maya" | "bank",
+      wallet_id: r.wallet_id === null ? null : Number(r.wallet_id),
+      wallet_name: r.wallet_name === null ? null : String(r.wallet_name),
+      wallet_icon: r.wallet_icon === null ? null : String(r.wallet_icon),
+      wallet_color: r.wallet_color === null ? null : String(r.wallet_color),
       linked_group_id:
         r.linked_group_id === null ? null : Number(r.linked_group_id),
       linked_group_tx_id:
@@ -319,10 +861,6 @@ walletRouter.get("/transactions", async (req: AuthenticatedRequest, res) => {
 walletRouter.post("/transactions", async (req: AuthenticatedRequest, res) => {
   const type = req.body?.type;
   const amount = roundMoney(Number(req.body?.amount));
-  const wallet =
-    typeof req.body?.wallet === "string"
-      ? req.body.wallet.toLowerCase()
-      : "cash";
   const category =
     typeof req.body?.category === "string" && req.body.category.trim()
       ? req.body.category.trim().slice(0, 80)
@@ -341,11 +879,6 @@ walletRouter.post("/transactions", async (req: AuthenticatedRequest, res) => {
   if (!Number.isFinite(amount) || amount <= 0) {
     return res.status(400).json({ error: "Amount must be a positive number." });
   }
-  if (!VALID_WALLETS.has(wallet)) {
-    return res
-      .status(400)
-      .json({ error: "Wallet must be cash, gcash, maya, or bank." });
-  }
   if (!isValidDateStr(date)) {
     return res
       .status(400)
@@ -353,14 +886,32 @@ walletRouter.post("/transactions", async (req: AuthenticatedRequest, res) => {
   }
 
   try {
+    const resolved = await resolveUserWallet(
+      req.user!.id,
+      req.body?.wallet_id,
+      req.body?.wallet ?? "cash"
+    );
+    if (!resolved) {
+      return res.status(400).json({ error: "Please select a valid wallet." });
+    }
+
     const db = getDb();
     const inserted = await db.execute({
       sql: `
-        INSERT INTO personal_transactions (user_id, type, amount, category, wallet, date, note)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        RETURNING id, type, amount, category, wallet, linked_group_id, linked_group_tx_id, date, note
+        INSERT INTO personal_transactions (user_id, type, amount, category, wallet, wallet_id, date, note)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        RETURNING id, type, amount, category, wallet, wallet_id, linked_group_id, linked_group_tx_id, date, note
       `,
-      args: [req.user!.id, type, amount, category, wallet, date, note],
+      args: [
+        req.user!.id,
+        type,
+        amount,
+        category,
+        resolved.kind,
+        resolved.id,
+        date,
+        note,
+      ],
     });
     const r = inserted.rows[0];
     res.status(201).json({
@@ -369,6 +920,10 @@ walletRouter.post("/transactions", async (req: AuthenticatedRequest, res) => {
       amount: Number(r.amount),
       category: String(r.category),
       wallet: String(r.wallet),
+      wallet_id: Number(r.wallet_id),
+      wallet_name: resolved.name,
+      wallet_icon: resolved.icon_key,
+      wallet_color: resolved.color_key,
       linked_group_id: null,
       linked_group_tx_id: null,
       linked_group_name: null,
@@ -381,6 +936,109 @@ walletRouter.post("/transactions", async (req: AuthenticatedRequest, res) => {
   }
 });
 
+// Bulk import (from Smart Receipt Paste / CSV upload)
+walletRouter.post(
+  "/transactions/bulk",
+  async (req: AuthenticatedRequest, res) => {
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (rawItems.length === 0) {
+      return res.status(400).json({ error: "No transactions to import." });
+    }
+    if (rawItems.length > 100) {
+      return res
+        .status(400)
+        .json({ error: "Import up to 100 transactions per batch." });
+    }
+
+    try {
+      const prepared: {
+        type: "allowance" | "expense";
+        amount: number;
+        category: string;
+        kind: "cash" | "gcash" | "maya" | "bank";
+        walletId: number;
+        date: string;
+        note: string;
+      }[] = [];
+
+      for (const item of rawItems) {
+        const type = item?.type === "allowance" ? "allowance" : "expense";
+        const amount = roundMoney(Number(item?.amount));
+        const date =
+          typeof item?.date === "string" && isValidDateStr(item.date.trim())
+            ? item.date.trim()
+            : getTodayInManila();
+        const category =
+          typeof item?.category === "string" && item.category.trim()
+            ? item.category.trim().slice(0, 80)
+            : type === "allowance"
+              ? "Allowance"
+              : "Personal";
+        const note =
+          typeof item?.note === "string"
+            ? item.note.trim().slice(0, 300)
+            : "";
+
+        if (!Number.isFinite(amount) || amount <= 0) continue;
+
+        const resolved = await resolveUserWallet(
+          req.user!.id,
+          item?.wallet_id,
+          item?.wallet ?? "cash"
+        );
+        if (!resolved) continue;
+
+        prepared.push({
+          type,
+          amount,
+          category,
+          kind: resolved.kind,
+          walletId: resolved.id,
+          date,
+          note,
+        });
+      }
+
+      if (prepared.length === 0) {
+        return res
+          .status(400)
+          .json({ error: "No valid transactions found to import." });
+      }
+
+      const db = getDb();
+      const tx = await db.transaction("write");
+      try {
+        for (const p of prepared) {
+          await tx.execute({
+            sql: `
+              INSERT INTO personal_transactions (user_id, type, amount, category, wallet, wallet_id, date, note)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            `,
+            args: [
+              req.user!.id,
+              p.type,
+              p.amount,
+              p.category,
+              p.kind,
+              p.walletId,
+              p.date,
+              p.note,
+            ],
+          });
+        }
+        await tx.commit();
+        res.status(201).json({ imported: prepared.length });
+      } catch (innerErr) {
+        await tx.rollback();
+        throw innerErr;
+      }
+    } catch (err: unknown) {
+      console.error("Bulk import error:", err);
+      res.status(500).json({ error: "Failed to import transactions." });
+    }
+  }
+);
+
 walletRouter.patch(
   "/transactions/:id",
   async (req: AuthenticatedRequest, res) => {
@@ -389,10 +1047,6 @@ walletRouter.patch(
 
     const type = req.body?.type;
     const amount = roundMoney(Number(req.body?.amount));
-    const wallet =
-      typeof req.body?.wallet === "string"
-        ? req.body.wallet.toLowerCase()
-        : "cash";
     const category =
       typeof req.body?.category === "string" && req.body.category.trim()
         ? req.body.category.trim().slice(0, 80)
@@ -415,9 +1069,6 @@ walletRouter.patch(
         .status(400)
         .json({ error: "Amount must be a positive number." });
     }
-    if (!VALID_WALLETS.has(wallet)) {
-      return res.status(400).json({ error: "Invalid wallet." });
-    }
     if (!isValidDateStr(date)) {
       return res
         .status(400)
@@ -425,6 +1076,15 @@ walletRouter.patch(
     }
 
     try {
+      const resolved = await resolveUserWallet(
+        req.user!.id,
+        req.body?.wallet_id,
+        req.body?.wallet ?? "cash"
+      );
+      if (!resolved) {
+        return res.status(400).json({ error: "Invalid wallet." });
+      }
+
       const db = getDb();
       const existingRes = await db.execute({
         sql: "SELECT type, linked_group_tx_id FROM personal_transactions WHERE id = ? AND user_id = ?",
@@ -443,7 +1103,7 @@ walletRouter.patch(
       if (existingType === "group_transfer") {
         if (type !== "group_transfer") {
           return res.status(400).json({
-            error: "Group transfers cannot be converted to another type.",
+            error: "Shared fund transfers cannot be converted to another type.",
           });
         }
 
@@ -458,21 +1118,28 @@ walletRouter.patch(
           ) {
             return res.status(403).json({
               error:
-                "Verified group transfers cannot be edited from your personal wallet. Ask the treasurer to edit it in the group ledger.",
+                "Verified shared fund transfers cannot be edited from your personal wallet. Ask the treasurer to edit it in the shared ledger.",
             });
           }
 
-          // Sync pending group transfer across both ledgers atomically
           const tx = await db.transaction("write");
           try {
             const updated = await tx.execute({
               sql: `
                 UPDATE personal_transactions
-                SET amount = ?, wallet = ?, date = ?, note = ?
+                SET amount = ?, wallet = ?, wallet_id = ?, date = ?, note = ?
                 WHERE id = ? AND user_id = ?
-                RETURNING id, type, amount, category, wallet, linked_group_id, linked_group_tx_id, date, note
+                RETURNING id, type, amount, category, wallet, wallet_id, linked_group_id, linked_group_tx_id, date, note
               `,
-              args: [amount, wallet, date, note, id, req.user!.id],
+              args: [
+                amount,
+                resolved.kind,
+                resolved.id,
+                date,
+                note,
+                id,
+                req.user!.id,
+              ],
             });
             await tx.execute({
               sql: `
@@ -483,7 +1150,7 @@ walletRouter.patch(
               args: [
                 amount,
                 date,
-                note || `Contribution via ${wallet.toUpperCase()}`,
+                note || `Contribution via ${resolved.name}`,
                 linkedGroupTxId,
               ],
             });
@@ -495,6 +1162,10 @@ walletRouter.patch(
               amount: Number(r.amount),
               category: String(r.category),
               wallet: String(r.wallet),
+              wallet_id: Number(r.wallet_id),
+              wallet_name: resolved.name,
+              wallet_icon: resolved.icon_key,
+              wallet_color: resolved.color_key,
               linked_group_id:
                 r.linked_group_id === null ? null : Number(r.linked_group_id),
               linked_group_tx_id:
@@ -511,18 +1182,28 @@ walletRouter.patch(
         }
       } else if (type === "group_transfer") {
         return res.status(400).json({
-          error: "Use 'Pay group' to create a linked group transfer.",
+          error: "Use 'Pay fund' to create a linked shared fund transfer.",
         });
       }
 
       const updated = await db.execute({
         sql: `
           UPDATE personal_transactions
-          SET type = ?, amount = ?, category = ?, wallet = ?, date = ?, note = ?
+          SET type = ?, amount = ?, category = ?, wallet = ?, wallet_id = ?, date = ?, note = ?
           WHERE id = ? AND user_id = ?
-          RETURNING id, type, amount, category, wallet, linked_group_id, linked_group_tx_id, date, note
+          RETURNING id, type, amount, category, wallet, wallet_id, linked_group_id, linked_group_tx_id, date, note
         `,
-        args: [type, amount, category, wallet, date, note, id, req.user!.id],
+        args: [
+          type,
+          amount,
+          category,
+          resolved.kind,
+          resolved.id,
+          date,
+          note,
+          id,
+          req.user!.id,
+        ],
       });
       if (updated.rows.length === 0) {
         return res.status(404).json({ error: "Transaction not found." });
@@ -534,6 +1215,10 @@ walletRouter.patch(
         amount: Number(r.amount),
         category: String(r.category),
         wallet: String(r.wallet),
+        wallet_id: Number(r.wallet_id),
+        wallet_name: resolved.name,
+        wallet_icon: resolved.icon_key,
+        wallet_color: resolved.color_key,
         linked_group_id:
           r.linked_group_id === null ? null : Number(r.linked_group_id),
         linked_group_tx_id:
@@ -580,11 +1265,10 @@ walletRouter.delete(
         ) {
           return res.status(403).json({
             error:
-              "Verified group transfers cannot be deleted from your personal wallet. Ask the treasurer to remove it in the group ledger.",
+              "Verified shared fund transfers cannot be deleted from your personal wallet. Ask the treasurer to remove it in the shared ledger.",
           });
         }
 
-        // Delete both personal transfer and its pending group contribution atomically
         const tx = await db.transaction("write");
         try {
           await tx.execute({
@@ -622,15 +1306,17 @@ walletRouter.post(
   "/quick-allowance",
   async (req: AuthenticatedRequest, res) => {
     const userId = req.user!.id;
-    const wallet =
-      typeof req.body?.wallet === "string"
-        ? req.body.wallet.toLowerCase()
-        : "cash";
-    if (!VALID_WALLETS.has(wallet)) {
-      return res.status(400).json({ error: "Invalid wallet." });
-    }
 
     try {
+      const resolved = await resolveUserWallet(
+        userId,
+        req.body?.wallet_id,
+        req.body?.wallet ?? "cash"
+      );
+      if (!resolved) {
+        return res.status(400).json({ error: "Invalid wallet." });
+      }
+
       const db = getDb();
       const userRes = await db.execute({
         sql: "SELECT allowance_amount, allowance_cycle FROM users WHERE id = ?",
@@ -670,11 +1356,11 @@ walletRouter.post(
       try {
         const inserted = await tx.execute({
           sql: `
-            INSERT INTO personal_transactions (user_id, type, amount, category, wallet, date, note)
-            VALUES (?, 'allowance', ?, 'Allowance', ?, ?, ?)
-            RETURNING id, type, amount, category, wallet, date, note
+            INSERT INTO personal_transactions (user_id, type, amount, category, wallet, wallet_id, date, note)
+            VALUES (?, 'allowance', ?, 'Allowance', ?, ?, ?, ?)
+            RETURNING id, type, amount, category, wallet, wallet_id, date, note
           `,
-          args: [userId, amount, wallet, dateStr, note],
+          args: [userId, amount, resolved.kind, resolved.id, dateStr, note],
         });
 
         await tx.execute({
@@ -691,6 +1377,8 @@ walletRouter.post(
             amount: Number(r.amount),
             category: String(r.category),
             wallet: String(r.wallet),
+            wallet_id: Number(r.wallet_id),
+            wallet_name: resolved.name,
             date: String(r.date),
             note: String(r.note || ""),
           },
@@ -713,10 +1401,22 @@ walletRouter.get("/transfers", async (req: AuthenticatedRequest, res) => {
     const db = getDb();
     const result = await db.execute({
       sql: `
-        SELECT id, from_wallet, to_wallet, amount, date, note
-        FROM wallet_transfers
-        WHERE user_id = ?
-        ORDER BY date DESC, id DESC
+        SELECT
+          wt.id,
+          wt.from_wallet,
+          wt.to_wallet,
+          wt.from_wallet_id,
+          wt.to_wallet_id,
+          fw.name AS from_wallet_name,
+          tw.name AS to_wallet_name,
+          wt.amount,
+          wt.date,
+          wt.note
+        FROM wallet_transfers wt
+        LEFT JOIN user_wallets fw ON fw.id = wt.from_wallet_id
+        LEFT JOIN user_wallets tw ON tw.id = wt.to_wallet_id
+        WHERE wt.user_id = ?
+        ORDER BY wt.date DESC, wt.id DESC
       `,
       args: [req.user!.id],
     });
@@ -725,6 +1425,17 @@ walletRouter.get("/transfers", async (req: AuthenticatedRequest, res) => {
         id: Number(r.id),
         from_wallet: String(r.from_wallet) as "cash" | "gcash" | "maya" | "bank",
         to_wallet: String(r.to_wallet) as "cash" | "gcash" | "maya" | "bank",
+        from_wallet_id:
+          r.from_wallet_id === null ? null : Number(r.from_wallet_id),
+        to_wallet_id: r.to_wallet_id === null ? null : Number(r.to_wallet_id),
+        from_wallet_name:
+          r.from_wallet_name === null
+            ? String(r.from_wallet).toUpperCase()
+            : String(r.from_wallet_name),
+        to_wallet_name:
+          r.to_wallet_name === null
+            ? String(r.to_wallet).toUpperCase()
+            : String(r.to_wallet_name),
         amount: Number(r.amount),
         date: String(r.date),
         note: String(r.note || ""),
@@ -737,14 +1448,6 @@ walletRouter.get("/transfers", async (req: AuthenticatedRequest, res) => {
 });
 
 walletRouter.post("/transfers", async (req: AuthenticatedRequest, res) => {
-  const fromWallet =
-    typeof req.body?.from_wallet === "string"
-      ? req.body.from_wallet.toLowerCase()
-      : "";
-  const toWallet =
-    typeof req.body?.to_wallet === "string"
-      ? req.body.to_wallet.toLowerCase()
-      : "";
   const amount = roundMoney(Number(req.body?.amount));
   const date =
     typeof req.body?.date === "string" && req.body.date.trim()
@@ -753,16 +1456,6 @@ walletRouter.post("/transfers", async (req: AuthenticatedRequest, res) => {
   const note =
     typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 300) : "";
 
-  if (!VALID_WALLETS.has(fromWallet) || !VALID_WALLETS.has(toWallet)) {
-    return res
-      .status(400)
-      .json({ error: "Source and destination wallets must be valid." });
-  }
-  if (fromWallet === toWallet) {
-    return res.status(400).json({
-      error: "Choose two different wallets to transfer between.",
-    });
-  }
   if (!Number.isFinite(amount) || amount <= 0) {
     return res.status(400).json({ error: "Amount must be a positive number." });
   }
@@ -773,20 +1466,58 @@ walletRouter.post("/transfers", async (req: AuthenticatedRequest, res) => {
   }
 
   try {
+    const [fromResolved, toResolved] = await Promise.all([
+      resolveUserWallet(
+        req.user!.id,
+        req.body?.from_wallet_id,
+        req.body?.from_wallet
+      ),
+      resolveUserWallet(
+        req.user!.id,
+        req.body?.to_wallet_id,
+        req.body?.to_wallet
+      ),
+    ]);
+
+    if (!fromResolved || !toResolved) {
+      return res
+        .status(400)
+        .json({ error: "Source and destination wallets must be valid." });
+    }
+    if (fromResolved.id === toResolved.id) {
+      return res.status(400).json({
+        error: "Choose two different wallets to transfer between.",
+      });
+    }
+
     const db = getDb();
     const inserted = await db.execute({
       sql: `
-        INSERT INTO wallet_transfers (user_id, from_wallet, to_wallet, amount, date, note)
-        VALUES (?, ?, ?, ?, ?, ?)
-        RETURNING id, from_wallet, to_wallet, amount, date, note
+        INSERT INTO wallet_transfers
+          (user_id, from_wallet, to_wallet, from_wallet_id, to_wallet_id, amount, date, note)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        RETURNING id, from_wallet, to_wallet, from_wallet_id, to_wallet_id, amount, date, note
       `,
-      args: [req.user!.id, fromWallet, toWallet, amount, date, note],
+      args: [
+        req.user!.id,
+        fromResolved.kind,
+        toResolved.kind,
+        fromResolved.id,
+        toResolved.id,
+        amount,
+        date,
+        note,
+      ],
     });
     const r = inserted.rows[0];
     res.status(201).json({
       id: Number(r.id),
       from_wallet: String(r.from_wallet),
       to_wallet: String(r.to_wallet),
+      from_wallet_id: Number(r.from_wallet_id),
+      to_wallet_id: Number(r.to_wallet_id),
+      from_wallet_name: fromResolved.name,
+      to_wallet_name: toResolved.name,
       amount: Number(r.amount),
       date: String(r.date),
       note: String(r.note || ""),
@@ -986,10 +1717,6 @@ walletRouter.post(
     const userId = req.user!.id;
     const groupId = parsePositiveId(req.body?.groupId);
     const amount = roundMoney(Number(req.body?.amount));
-    const wallet =
-      typeof req.body?.wallet === "string"
-        ? req.body.wallet.toLowerCase()
-        : "gcash";
     const date =
       typeof req.body?.date === "string" && req.body.date.trim()
         ? req.body.date.trim()
@@ -1004,15 +1731,14 @@ walletRouter.post(
         : "";
 
     if (!groupId) {
-      return res.status(400).json({ error: "Please select a valid group." });
+      return res
+        .status(400)
+        .json({ error: "Please select a valid shared fund." });
     }
     if (!Number.isFinite(amount) || amount <= 0) {
       return res
         .status(400)
         .json({ error: "Amount must be a positive number." });
-    }
-    if (!VALID_WALLETS.has(wallet)) {
-      return res.status(400).json({ error: "Invalid payment wallet." });
     }
     if (!isValidDateStr(date)) {
       return res
@@ -1021,6 +1747,15 @@ walletRouter.post(
     }
 
     try {
+      const resolved = await resolveUserWallet(
+        userId,
+        req.body?.wallet_id,
+        req.body?.wallet ?? "gcash"
+      );
+      if (!resolved) {
+        return res.status(400).json({ error: "Invalid payment wallet." });
+      }
+
       const db = getDb();
       const memberRes = await db.execute({
         sql: `
@@ -1035,7 +1770,7 @@ walletRouter.post(
       if (memberRes.rows.length === 0) {
         return res
           .status(403)
-          .json({ error: "You are not a member of this group." });
+          .json({ error: "You are not a member of this shared fund." });
       }
 
       const memberId = Number(memberRes.rows[0].member_id);
@@ -1043,7 +1778,7 @@ walletRouter.post(
       const groupName = String(memberRes.rows[0].group_name);
       const status = role === "treasurer" ? "verified" : "pending";
       const personalNote = note || `Contribution to ${groupName}`;
-      const groupDesc = note || `Contribution via ${wallet.toUpperCase()}`;
+      const groupDesc = note || `Contribution via ${resolved.name}`;
 
       const tx = await db.transaction("write");
       try {
@@ -1051,7 +1786,7 @@ walletRouter.post(
           sql: `
             INSERT INTO group_transactions
               (group_id, member_id, type, amount, category, status, proof_ref, date, description, created_by_user_id)
-            VALUES (?, ?, 'contribution', ?, 'Weekly Contribution', ?, ?, ?, ?, ?)
+            VALUES (?, ?, 'contribution', ?, 'Weekly Share', ?, ?, ?, ?, ?)
             RETURNING id, status
           `,
           args: [
@@ -1070,11 +1805,20 @@ walletRouter.post(
         const personalInsert = await tx.execute({
           sql: `
             INSERT INTO personal_transactions
-              (user_id, type, amount, category, wallet, linked_group_id, linked_group_tx_id, date, note)
-            VALUES (?, 'group_transfer', ?, 'Group Contribution', ?, ?, ?, ?, ?)
+              (user_id, type, amount, category, wallet, wallet_id, linked_group_id, linked_group_tx_id, date, note)
+            VALUES (?, 'group_transfer', ?, 'Shared Fund', ?, ?, ?, ?, ?, ?)
             RETURNING id
           `,
-          args: [userId, amount, wallet, groupId, groupTxId, date, personalNote],
+          args: [
+            userId,
+            amount,
+            resolved.kind,
+            resolved.id,
+            groupId,
+            groupTxId,
+            date,
+            personalNote,
+          ],
         });
 
         await tx.commit();
@@ -1093,7 +1837,7 @@ walletRouter.post(
       console.error("Cross-ledger transfer error:", err);
       res
         .status(500)
-        .json({ error: "Failed to complete group contribution transfer." });
+        .json({ error: "Failed to complete shared fund transfer." });
     }
   }
 );

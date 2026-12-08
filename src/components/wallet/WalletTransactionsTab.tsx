@@ -4,6 +4,7 @@ import {
   ArrowRightLeft,
   ArrowUpRight,
   CalendarPlus,
+  ClipboardPaste,
   Download,
   Pencil,
   Receipt,
@@ -12,12 +13,14 @@ import {
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ConfirmDialog, SegmentedControl, formatPeso } from "../ui";
+import { WalletEmblem } from "../icons/BrandBadges";
+import { CategoryBadge } from "../icons/CategoryBadge";
 import { downloadCsv } from "../../lib/csv";
-import {
-  WALLET_OPTIONS,
-  type PersonalTransaction,
-  type WalletTransfer,
-  type WalletType,
+import type {
+  PersonalTransaction,
+  UserWallet,
+  WalletTransfer,
+  WalletType,
 } from "../../types";
 
 const PAGE_SIZE = 30;
@@ -25,18 +28,22 @@ const PAGE_SIZE = 30;
 export function WalletTransactionsTab({
   transactions,
   transfers,
+  wallets,
   allowanceAmount,
   allowanceCycle,
   onLogAllowance,
+  onOpenImport,
   onEdit,
   onDelete,
   onDeleteTransfer,
 }: {
   transactions: PersonalTransaction[];
   transfers: WalletTransfer[];
+  wallets: UserWallet[];
   allowanceAmount: number;
   allowanceCycle: string;
-  onLogAllowance: (wallet: WalletType) => Promise<void>;
+  onLogAllowance: (wallet: WalletType, walletId?: number) => Promise<void>;
+  onOpenImport: () => void;
   onEdit: (tx: PersonalTransaction) => void;
   onDelete: (id: number) => void;
   onDeleteTransfer: (id: number) => void;
@@ -46,7 +53,9 @@ export function WalletTransactionsTab({
     "all" | "allowance" | "expense" | "group_transfer"
   >("all");
   const [walletFilter, setWalletFilter] = useState<string>("all");
-  const [allowanceWallet, setAllowanceWallet] = useState<WalletType>("cash");
+  const [allowanceWalletId, setAllowanceWalletId] = useState<string>(
+    wallets[0] ? String(wallets[0].id) : ""
+  );
   const [loggingAllowance, setLoggingAllowance] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [pendingDelete, setPendingDelete] =
@@ -58,12 +67,19 @@ export function WalletTransactionsTab({
     const q = search.trim().toLowerCase();
     return transactions.filter((t) => {
       if (typeFilter !== "all" && t.type !== typeFilter) return false;
-      if (walletFilter !== "all" && t.wallet !== walletFilter) return false;
+      if (walletFilter !== "all") {
+        const matchesId =
+          t.wallet_id !== null &&
+          t.wallet_id !== undefined &&
+          String(t.wallet_id) === walletFilter;
+        const matchesKind = t.wallet === walletFilter;
+        if (!matchesId && !matchesKind) return false;
+      }
       if (!q) return true;
       return (
         (t.note || "").toLowerCase().includes(q) ||
         t.category.toLowerCase().includes(q) ||
-        t.wallet.toLowerCase().includes(q) ||
+        (t.wallet_name || t.wallet).toLowerCase().includes(q) ||
         (t.linked_group_name || "").toLowerCase().includes(q) ||
         t.date.includes(q)
       );
@@ -74,12 +90,12 @@ export function WalletTransactionsTab({
 
   const exportPersonalCsv = () => {
     downloadCsv(
-      `my-wallet-transactions-${format(new Date(), "yyyy-MM-dd")}.csv`,
-      ["Date", "Type", "Wallet", "Category", "Description", "Linked Group", "Amount"],
+      `finez-wallet-${format(new Date(), "yyyy-MM-dd")}.csv`,
+      ["Date", "Type", "Wallet", "Category", "Description", "Shared Fund", "Amount"],
       filtered.map((t) => [
         t.date,
         t.type,
-        t.wallet.toUpperCase(),
+        t.wallet_name || t.wallet.toUpperCase(),
         t.category,
         t.note || "",
         t.linked_group_name || "",
@@ -91,7 +107,9 @@ export function WalletTransactionsTab({
   const handleQuickAllowance = async () => {
     setLoggingAllowance(true);
     try {
-      await onLogAllowance(allowanceWallet);
+      const selected =
+        wallets.find((w) => String(w.id) === allowanceWalletId) || wallets[0];
+      await onLogAllowance(selected?.kind || "cash", selected?.id);
     } finally {
       setLoggingAllowance(false);
     }
@@ -113,13 +131,14 @@ export function WalletTransactionsTab({
           </div>
           <div className="flex items-center gap-2">
             <select
-              value={allowanceWallet}
-              onChange={(e) => setAllowanceWallet(e.target.value as WalletType)}
+              aria-label="Allowance destination wallet"
+              value={allowanceWalletId || (wallets[0] ? String(wallets[0].id) : "")}
+              onChange={(e) => setAllowanceWalletId(e.target.value)}
               className="field-input w-auto"
             >
-              {WALLET_OPTIONS.map((w) => (
-                <option key={w.value} value={w.value}>
-                  {w.label}
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
                 </option>
               ))}
             </select>
@@ -152,26 +171,27 @@ export function WalletTransactionsTab({
             </div>
 
             <select
+              aria-label="Filter by wallet"
               value={walletFilter}
               onChange={(e) => setWalletFilter(e.target.value)}
               className="field-input w-auto min-w-[130px]"
             >
               <option value="all">All wallets</option>
-              {WALLET_OPTIONS.map((w) => (
-                <option key={w.value} value={w.value}>
-                  {w.label}
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 overflow-x-auto no-scrollbar">
+          <div className="flex flex-wrap items-center gap-2.5 overflow-x-auto no-scrollbar">
             <SegmentedControl
               options={[
                 { value: "all", label: "All" },
                 { value: "allowance", label: "Allowance" },
                 { value: "expense", label: "Expenses" },
-                { value: "group_transfer", label: "Group" },
+                { value: "group_transfer", label: "Shared" },
               ]}
               value={typeFilter}
               onChange={(v) => {
@@ -179,6 +199,14 @@ export function WalletTransactionsTab({
                 setVisibleCount(PAGE_SIZE);
               }}
             />
+            <button
+              type="button"
+              onClick={onOpenImport}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-xs font-bold text-ink hover:border-periwinkle hover:bg-elevated"
+            >
+              <ClipboardPaste className="h-3.5 w-3.5 text-periwinkle" />
+              Paste / CSV
+            </button>
             {filtered.length > 0 && (
               <button
                 type="button"
@@ -237,7 +265,8 @@ export function WalletTransactionsTab({
                         {t.note || t.category}
                       </p>
                       <p className="truncate text-xs text-muted">
-                        {format(parseISO(t.date), "MMM d")} · {t.wallet.toUpperCase()} · {t.category}
+                        {format(parseISO(t.date), "MMM d")} ·{" "}
+                        {t.wallet_name || t.wallet.toUpperCase()} · {t.category}
                       </p>
                     </div>
                   </button>
@@ -297,13 +326,16 @@ export function WalletTransactionsTab({
                         )}
                       </td>
                       <td className="whitespace-nowrap py-3.5 pr-4">
-                        <span className="inline-flex rounded-full bg-elevated px-2.5 py-0.5 text-xs font-semibold text-muted">
-                          {t.category}
-                        </span>
+                        <CategoryBadge category={t.category} />
                       </td>
                       <td className="whitespace-nowrap py-3.5 pr-4">
-                        <span className="inline-flex rounded-full bg-mint/15 px-2.5 py-0.5 text-xs font-bold uppercase text-emerald-500">
-                          {t.wallet}
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-elevated px-2 py-1 text-xs font-semibold text-ink ring-1 ring-inset ring-line">
+                          <WalletEmblem
+                            iconKey={t.wallet_icon || t.wallet}
+                            colorKey={t.wallet_color || "emerald"}
+                            size="sm"
+                          />
+                          <span>{t.wallet_name || t.wallet.toUpperCase()}</span>
                         </span>
                       </td>
                       <td className="num whitespace-nowrap py-3.5 text-right font-extrabold">
@@ -383,7 +415,8 @@ export function WalletTransactionsTab({
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-ink">
-                      {tr.from_wallet.toUpperCase()} → {tr.to_wallet.toUpperCase()}
+                      {tr.from_wallet_name || tr.from_wallet.toUpperCase()} →{" "}
+                      {tr.to_wallet_name || tr.to_wallet.toUpperCase()}
                       {tr.note ? ` · ${tr.note}` : ""}
                     </p>
                     <p className="text-xs text-muted">

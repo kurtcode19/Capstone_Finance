@@ -1,6 +1,12 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import cookieParser from "cookie-parser";
-import { getDb, initDb, checkDbHealth } from "./db.js";
+import {
+  checkDbHealth,
+  ensureDefaultWalletsForUser,
+  generateWebhookToken,
+  getDb,
+  initDb,
+} from "./db.js";
 import {
   hashPassword,
   verifyPassword,
@@ -16,11 +22,13 @@ import {
 } from "./auth.js";
 import {
   EMAIL_REGEX,
+  getTodayInManila,
   isValidDateStr,
   roundMoney,
   VALID_CYCLES,
 } from "./validators.js";
-import { walletRouter } from "./routes/wallet.js";
+import { parseReceiptText } from "./services/receiptParser.js";
+import { resolveUserWallet, walletRouter } from "./routes/wallet.js";
 import { groupsRouter } from "./routes/groups.js";
 
 async function fetchUserProfile(userId: number) {
@@ -233,6 +241,7 @@ export function createApp() {
       });
 
       const userId = Number(inserted.rows[0].id);
+      await ensureDefaultWalletsForUser(userId, db);
       setAuthCookie(res, { id: userId, email: rawEmail, tokenVersion: 1 });
       const profile = await fetchUserProfile(userId);
       res.status(201).json({ user: profile ? toPublicUser(profile) : null });
@@ -452,6 +461,165 @@ export function createApp() {
       }
     }
   );
+
+  // --- Auto-Capture Webhook Token Management & Ingest ---
+  app.get(
+    "/api/auth/webhook-token",
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const db = getDb();
+        const rowRes = await db.execute({
+          sql: "SELECT webhook_token FROM users WHERE id = ?",
+          args: [req.user!.id],
+        });
+        if (rowRes.rows.length === 0) {
+          return res.status(404).json({ error: "User not found." });
+        }
+        let token = rowRes.rows[0].webhook_token
+          ? String(rowRes.rows[0].webhook_token)
+          : "";
+        if (!token) {
+          token = generateWebhookToken();
+          await db.execute({
+            sql: "UPDATE users SET webhook_token = ? WHERE id = ?",
+            args: [token, req.user!.id],
+          });
+        }
+        res.json({ token });
+      } catch (err: unknown) {
+        console.error("Get webhook token error:", err);
+        res.status(500).json({ error: "Failed to load auto-capture link." });
+      }
+    }
+  );
+
+  app.post(
+    "/api/auth/webhook-token/rotate",
+    requireAuth,
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const db = getDb();
+        const token = generateWebhookToken();
+        await db.execute({
+          sql: "UPDATE users SET webhook_token = ? WHERE id = ?",
+          args: [token, req.user!.id],
+        });
+        res.json({ token });
+      } catch (err: unknown) {
+        console.error("Rotate webhook token error:", err);
+        res.status(500).json({ error: "Failed to rotate auto-capture link." });
+      }
+    }
+  );
+
+  const ingestRateLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    message: "Too many auto-capture requests. Try again shortly.",
+  });
+
+  // Public per-user token webhook for iPhone Shortcuts / Android MacroDroid
+  app.post("/api/wallet/ingest/:token", ingestRateLimiter, async (req, res) => {
+    const token =
+      typeof req.params.token === "string" ? req.params.token.trim() : "";
+    if (!token || token.length < 24) {
+      return res.status(401).json({ error: "Invalid auto-capture token." });
+    }
+
+    try {
+      const db = getDb();
+      const userRes = await db.execute({
+        sql: "SELECT id FROM users WHERE webhook_token = ? LIMIT 1",
+        args: [token],
+      });
+      if (userRes.rows.length === 0) {
+        return res.status(401).json({ error: "Invalid auto-capture token." });
+      }
+      const userId = Number(userRes.rows[0].id);
+
+      const rawText =
+        typeof req.body?.text === "string" ? req.body.text.trim() : "";
+      const parsed = rawText ? parseReceiptText(rawText) : null;
+
+      const type =
+        req.body?.type === "allowance" || req.body?.type === "expense"
+          ? req.body.type
+          : parsed?.type || "expense";
+      const amount =
+        req.body?.amount !== undefined && req.body?.amount !== ""
+          ? roundMoney(Number(req.body.amount))
+          : parsed?.amount || 0;
+      const date =
+        typeof req.body?.date === "string" && isValidDateStr(req.body.date.trim())
+          ? req.body.date.trim()
+          : parsed?.date || getTodayInManila();
+      const category =
+        typeof req.body?.category === "string" && req.body.category.trim()
+          ? req.body.category.trim().slice(0, 80)
+          : parsed?.category || (type === "allowance" ? "Allowance" : "Personal");
+      const note =
+        typeof req.body?.note === "string" && req.body.note.trim()
+          ? req.body.note.trim().slice(0, 300)
+          : parsed?.note || "Auto-captured transaction";
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return res.status(400).json({
+          error:
+            "Could not detect a positive peso amount. Include 'amount' or a receipt message with PHP/₱.",
+        });
+      }
+
+      const walletHint =
+        typeof req.body?.wallet === "string" && req.body.wallet.trim()
+          ? req.body.wallet.trim()
+          : parsed?.walletHint || undefined;
+
+      const resolved =
+        (await resolveUserWallet(userId, req.body?.wallet_id, walletHint)) ||
+        (await resolveUserWallet(userId, null, "cash"));
+
+      if (!resolved) {
+        return res.status(400).json({ error: "No active wallet available." });
+      }
+
+      const inserted = await db.execute({
+        sql: `
+          INSERT INTO personal_transactions (user_id, type, amount, category, wallet, wallet_id, date, note)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          RETURNING id, type, amount, category, wallet, wallet_id, date, note
+        `,
+        args: [
+          userId,
+          type,
+          amount,
+          category,
+          resolved.kind,
+          resolved.id,
+          date,
+          note,
+        ],
+      });
+      const r = inserted.rows[0];
+      res.status(201).json({
+        success: true,
+        walletName: resolved.name,
+        transaction: {
+          id: Number(r.id),
+          type: String(r.type),
+          amount: Number(r.amount),
+          category: String(r.category),
+          wallet: String(r.wallet),
+          wallet_id: Number(r.wallet_id),
+          date: String(r.date),
+          note: String(r.note || ""),
+        },
+      });
+    } catch (err: unknown) {
+      console.error("Webhook ingest error:", err);
+      res.status(500).json({ error: "Failed to ingest transaction." });
+    }
+  });
 
   // --- Feature Routers ---
   app.use("/api/wallet", walletRouter);

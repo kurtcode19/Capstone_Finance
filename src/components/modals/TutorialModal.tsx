@@ -5,8 +5,8 @@ import {
   BookOpen,
   Calculator,
   CheckCircle2,
+  ClipboardPaste,
   Laptop,
-  Plus,
   Smartphone,
   Sparkles,
   Users,
@@ -28,94 +28,94 @@ interface TutorialStep {
 
 const STEPS: TutorialStep[] = [
   {
-    id: "workspaces",
-    shortTitle: "Workspaces",
-    title: "Personal Wallet & Group Projects",
+    id: "wallets",
+    shortTitle: "Custom Wallets",
+    title: "Your Custom Student Wallets",
     subtitle:
-      "Capstone Finance keeps your personal allowance and shared team treasuries separate, yet connected.",
+      "FinEz adapts to the exact wallets and banks you use—from Cash and GCash to GoTyme, SeaBank, BPI, or Beep Card.",
     icon: <Wallet className="h-5 w-5" />,
     accentClass: "bg-mint/20 text-emerald-500",
     bullets: [
-      "Use My Wallet to track your private Cash, GCash, Maya, and Bank balances.",
-      "Switch to any Group Project to manage shared funds, member dues, and capstone expenses.",
-      "Toggle between Light and Dark mode anytime using the switch in the top header.",
+      "Click Customize on My Wallet to add, rename, recolor, or remove wallets anytime.",
+      "Move money between any two wallets (like Cash → GCash) without distorting your spending stats.",
+      "Tap Sync on any wallet card to enter your real app balance and reconcile the difference in 1 tap.",
     ],
     webTip:
-      "Use the left sidebar to jump between My Wallet, your groups, and each section tab.",
+      "Use the left sidebar to switch between My Wallet, your shared funds, and each tab.",
     mobileTip:
-      "Tap the workspace pill at the top-left to switch between My Wallet and your groups.",
+      "Tap the workspace pill at the top-left to jump between My Wallet and any shared fund.",
   },
   {
     id: "safe-to-spend",
     shortTitle: "Daily Limit",
-    title: "Daily Safe-to-Spend & Allowance",
+    title: "Daily Safe-to-Spend & Baon Pacing",
     subtitle:
-      "Know exactly how much you can spend today without touching your savings or group dues.",
+      "Know exactly how much you can spend today without touching your savings pockets or shared dues.",
     icon: <Sparkles className="h-5 w-5" />,
     accentClass: "bg-butter/25 text-amber-500",
     bullets: [
-      "Set your recurring allowance amount, cycle (weekly, biweekly, monthly), and next payday in Settings or Pockets.",
-      "Your Daily Safe-to-Spend automatically deducts ring-fenced Savings Pockets and unpaid Group Dues, then divides what's left by the days until your next allowance.",
-      "On payday, tap Log allowance to add funds and advance your next allowance date in one click.",
+      "Set your allowance amount, cycle (weekly, biweekly, monthly), and next payday in Settings or Pockets.",
+      "Daily Safe-to-Spend automatically deducts ring-fenced Savings Pockets and unpaid Shared Fund dues.",
+      "On allowance day, tap Log allowance to top up your wallet and advance your next payday in one click.",
     ],
     webTip:
       "Click Configure on the Allowance Runway card or open your profile in the bottom-left sidebar.",
     mobileTip:
-      "Tap the green calendar button beside your wallet card to log your allowance right away.",
+      "Tap the green calendar button beside your wallet card to log allowance immediately.",
   },
   {
-    id: "recording",
-    shortTitle: "Quick Add",
-    title: "Recording Transactions Fast",
+    id: "smart-sync",
+    shortTitle: "Smart Sync",
+    title: "Zero-Typing Receipt Paste & Auto-Log",
     subtitle:
-      "Log daily expenses, incoming allowance, or group payments in seconds.",
-    icon: <Plus className="h-5 w-5" />,
+      "Skip typing every coffee or ride manually with built-in SMS receipt parsing and free phone automation.",
+    icon: <ClipboardPaste className="h-5 w-5" />,
     accentClass: "bg-brand-600/15 text-brand-500",
     bullets: [
-      "In My Wallet, record Expenses, Allowance, or choose Pay group to transfer straight into a project.",
-      "In a Group workspace, log teammate Contributions or project Expenses with optional GCash/receipt references.",
-      "Tap or click any existing transaction row to edit details or delete an entry.",
+      "Paste any GCash, Maya, or PH bank SMS/email alert into Paste / CSV—FinEz extracts amount, wallet, date, and category automatically.",
+      "Upload CSV statements from your bank or e-wallet to bulk-import up to 100 rows at once.",
+      "Open Account Settings → Auto-log to connect free iPhone Shortcuts or Android MacroDroid notifications.",
     ],
     webTip:
-      "Press the N key anywhere (outside inputs) or click Record in the top-right header.",
+      "Press N anywhere (outside inputs) to quick-add, or tap the purple clipboard button on the action rail.",
     mobileTip:
-      "Tap the highlighted + button in the center of the floating bottom dock.",
+      "Tap the highlighted + button in the center of the floating dock for instant entry.",
   },
   {
-    id: "groups",
-    shortTitle: "Groups",
-    title: "Shared Treasuries & Verification",
+    id: "shared-funds",
+    shortTitle: "Shared Funds",
+    title: "Dorms, Orgs, Trips & Group Projects",
     subtitle:
-      "Collect team contributions transparently with invite codes and treasurer sign-off.",
+      "Collect shared student contributions transparently with 6-character invite codes and treasurer sign-off.",
     icon: <Users className="h-5 w-5" />,
     accentClass: "bg-periwinkle/20 text-periwinkle",
     bullets: [
-      "Create a group with an Equal Goal Share or Fixed Per-Member Due, then share the 6-character invite code from the Members tab.",
-      "When members pay from My Wallet → Obligations (or Pay group), their personal wallet is deducted and the group ledger is credited automatically.",
-      "Treasurers can review pending member payments with reference numbers in the Ledger tab and Verify or Reject them.",
+      "Create a shared fund with Equal Goal Share or Fixed Per-Member Dues for roommates, orgs, trips, or classes.",
+      "Paying from My Wallet → Obligations deducts your personal wallet and credits the shared ledger atomically.",
+      "Treasurers verify or reject pending entries with GCash/receipt refs—rejected entries refund the member automatically.",
     ],
     webTip:
-      "Export the filtered group ledger to CSV anytime from the Ledger tab for thesis or audit reports.",
+      "Export filtered personal or shared ledgers to CSV anytime for transparent liquidation.",
     mobileTip:
-      "Check the Obligations tab in My Wallet to see every group balance you owe and tap Pay now.",
+      "Check the Obligations tab in My Wallet to see every shared fund balance you owe and tap Pay now.",
   },
   {
-    id: "bom-pockets",
-    shortTitle: "BOM & Goals",
-    title: "Bill of Materials & Savings Pockets",
+    id: "planned-buys",
+    shortTitle: "Goals & Buys",
+    title: "Planned Buys & Savings Pockets",
     subtitle:
-      "Plan capstone parts ahead of time and protect your personal savings goals.",
+      "Plan shared expenses ahead of time and protect your personal savings goals.",
     icon: <Calculator className="h-5 w-5" />,
     accentClass: "bg-tangerine/20 text-tangerine",
     bullets: [
-      "In a Group's Budgeting tab, list planned hardware components with unit price, quantity, and Shopee/Lazada links to see your projected surplus or funding gap.",
-      "When you purchase a component, click Buy to adjust the actual paid amount (including shipping or discounts) and log it to the group ledger automatically.",
-      "In My Wallet → Pockets, create personal savings goals with +₱100 / +₱500 quick-add buttons so those funds stay protected.",
+      "In any Shared Fund's Planned buys tab, list upcoming groceries, event supplies, tickets, or materials with prices and links.",
+      "When you buy an item, click Buy to adjust the actual paid amount and log it to the shared ledger automatically.",
+      "In My Wallet → Pockets, ring-fence personal savings goals with +₱100 / +₱500 quick-add buttons.",
     ],
     webTip:
-      "Compare Available group cash against Remaining planned BOM at the top of the Budgeting tab.",
+      "Compare Available shared cash against Remaining planned buys at the top of the tab.",
     mobileTip:
-      "Swipe to the Pockets tab (personal) or Budgeting tab (group) from the bottom dock.",
+      "Use the floating bottom dock to jump between Overview, Transactions/Ledger, and Pockets/Planned buys.",
   },
 ];
 
@@ -142,11 +142,10 @@ export function TutorialModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="How to use Capstone Finance"
-      description="Quick walkthrough for both web and mobile app."
+      title="How to use FinEz"
+      description="Quick walkthrough for desktop and mobile."
     >
       <div className="space-y-5">
-        {/* Stepper Pills */}
         <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
           {STEPS.map((s, idx) => {
             const active = idx === stepIdx;
@@ -171,7 +170,6 @@ export function TutorialModal({
           })}
         </div>
 
-        {/* Active Step Content */}
         <div className="rounded-2xl border border-line bg-elevated/55 p-4 sm:p-5">
           <div className="flex items-start gap-3">
             <span
@@ -201,7 +199,6 @@ export function TutorialModal({
             ))}
           </ul>
 
-          {/* Web vs Mobile Tips */}
           <div className="mt-4 grid gap-2.5 border-t border-line pt-4 sm:grid-cols-2">
             <div className="rounded-xl bg-surface p-3 ring-1 ring-line">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-periwinkle">
@@ -215,7 +212,7 @@ export function TutorialModal({
             <div className="rounded-xl bg-surface p-3 ring-1 ring-line">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-500">
                 <Smartphone className="h-3.5 w-3.5" />
-                <span>Mobile app tip</span>
+                <span>Mobile tip</span>
               </div>
               <p className="mt-1 text-xs leading-relaxed text-muted">
                 {step.mobileTip}
@@ -224,7 +221,6 @@ export function TutorialModal({
           </div>
         </div>
 
-        {/* Footer Controls */}
         <div className="flex items-center justify-between gap-3 pt-1">
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted">
             <BookOpen className="h-3.5 w-3.5" />

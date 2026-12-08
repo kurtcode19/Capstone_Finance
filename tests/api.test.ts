@@ -488,4 +488,103 @@ describe("Capstone Finance API — Security, Speed & Financial Integrity", () =>
     const d1After = await outsider.request("GET", "/api/wallet/summary");
     assert.equal(d1After.status, 401);
   });
+
+  it("supports custom wallets, 1-tap balance sync, bulk import, and SMS auto-capture webhook", async () => {
+    // 1. Default 4 wallets are seeded automatically
+    const initialWallets = await member.request("GET", "/api/wallet/wallets");
+    assert.equal(initialWallets.status, 200);
+    assert.equal(initialWallets.data.length, 4);
+
+    // 2. Create custom GoTyme wallet with ₱500 starting balance
+    const created = await member.request("POST", "/api/wallet/wallets", {
+      name: "GoTyme",
+      kind: "bank",
+      icon_key: "gotyme",
+      color_key: "cyan",
+      initial_balance: 500,
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.data.name, "GoTyme");
+    assert.equal(created.data.balance, 500);
+
+    // 3. 1-Tap Balance Sync from ₱500 -> ₱625.50 (+₱125.50 delta)
+    const syncUp = await member.request(
+      "POST",
+      `/api/wallet/wallets/${created.data.id}/reconcile`,
+      { targetBalance: 625.5 }
+    );
+    assert.equal(syncUp.status, 201);
+    assert.equal(syncUp.data.adjusted, true);
+    assert.equal(syncUp.data.delta, 125.5);
+    assert.equal(syncUp.data.newBalance, 625.5);
+
+    // Syncing to same balance is a clean no-op
+    const syncNoop = await member.request(
+      "POST",
+      `/api/wallet/wallets/${created.data.id}/reconcile`,
+      { targetBalance: 625.5 }
+    );
+    assert.equal(syncNoop.status, 200);
+    assert.equal(syncNoop.data.adjusted, false);
+
+    // 4. Bulk import into GoTyme
+    const bulk = await member.request("POST", "/api/wallet/transactions/bulk", {
+      items: [
+        {
+          type: "expense",
+          amount: 25.5,
+          wallet_id: created.data.id,
+          category: "Food & Coffee",
+          date: "2026-12-08",
+          note: "Iced coffee",
+        },
+      ],
+    });
+    assert.equal(bulk.status, 201);
+    assert.equal(bulk.data.imported, 1);
+
+    const afterBulk = await member.request("GET", "/api/wallet/wallets");
+    const gotyme = afterBulk.data.find(
+      (w: { id: number }) => w.id === created.data.id
+    );
+    assert.equal(gotyme.balance, 600);
+
+    // 5. Auto-capture webhook: fetch token, ingest raw GCash SMS, rotate token -> old token rejected
+    const tokRes = await member.request("GET", "/api/auth/webhook-token");
+    assert.equal(tokRes.status, 200);
+    const oldToken = tokRes.data.token;
+    assert.ok(oldToken.length >= 32);
+
+    const anonClient = new TestClient();
+    const ingest = await anonClient.request(
+      "POST",
+      `/api/wallet/ingest/${oldToken}`,
+      {
+        text: "You have paid PHP 145.50 to Jollibee via GoTyme on 2026-12-08. Ref 99213",
+      }
+    );
+    assert.equal(ingest.status, 201);
+    assert.equal(ingest.data.walletName, "GoTyme");
+    assert.equal(ingest.data.transaction.amount, 145.5);
+    assert.equal(ingest.data.transaction.category, "Food & Coffee");
+
+    const rotated = await member.request("POST", "/api/auth/webhook-token/rotate");
+    assert.equal(rotated.status, 200);
+    assert.notEqual(rotated.data.token, oldToken);
+
+    const revokedAttempt = await anonClient.request(
+      "POST",
+      `/api/wallet/ingest/${oldToken}`,
+      { text: "Paid PHP 50 to Store" }
+    );
+    assert.equal(revokedAttempt.status, 401);
+
+    // 6. Removing a wallet with history archives it cleanly
+    const delWallet = await member.request(
+      "DELETE",
+      `/api/wallet/wallets/${created.data.id}`
+    );
+    assert.equal(delWallet.status, 200);
+    assert.equal(delWallet.data.archived, true);
+  });
 });

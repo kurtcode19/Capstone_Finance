@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  CheckCircle2,
   ExternalLink,
   Package,
   Pencil,
@@ -9,6 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ConfirmDialog, Modal, formatPeso } from "../ui";
+import { StatusBadge } from "../icons/CategoryBadge";
 import {
   EXPENSE_CATEGORIES,
   type ProjectedExpense,
@@ -137,7 +137,7 @@ export function GroupBudgetTab({
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="surface-card rounded-3xl p-5">
           <p className="text-xs font-semibold text-muted">
-            Available group cash
+            Available shared cash
           </p>
           <p className="num mt-1.5 text-2xl font-extrabold tracking-tight text-ink">
             {formatPeso(currentBalance)}
@@ -145,14 +145,14 @@ export function GroupBudgetTab({
         </div>
         <div className="surface-card rounded-3xl p-5">
           <p className="text-xs font-semibold text-muted">
-            Remaining planned BOM
+            Remaining planned buys
           </p>
           <p className="num mt-1.5 text-2xl font-extrabold tracking-tight text-ink">
             {formatPeso(plannedTotal)}
           </p>
           {purchasedTotal > 0 && (
             <p className="mt-0.5 text-xs text-muted">
-              {formatPeso(purchasedTotal, 0)} already purchased
+              {formatPeso(purchasedTotal, 0)} already bought
             </p>
           )}
         </div>
@@ -175,7 +175,7 @@ export function GroupBudgetTab({
         <div className="surface-card h-fit rounded-3xl p-5 sm:p-6 lg:col-span-4">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-ink">
-              {editingId !== null ? "Edit component" : "Add component"}
+              {editingId !== null ? "Edit planned item" : "Add planned buy"}
             </h3>
             {editingId !== null && (
               <button
@@ -188,19 +188,20 @@ export function GroupBudgetTab({
             )}
           </div>
           <p className="mt-1 text-xs text-muted">
-            Plan hardware parts, quantities, and supplier links.
+            Plan shared groceries, event supplies, trip bookings, or project
+            items before spending.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-muted">
-                Component name
+                Item name
               </label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Raspberry Pi 5, LiPo Battery"
+                placeholder="e.g. Rice & groceries, Venue deposit, Event shirts"
                 className="field-input"
                 required
               />
@@ -272,18 +273,18 @@ export function GroupBudgetTab({
               {submitting
                 ? "Saving..."
                 : editingId !== null
-                  ? "Save component"
-                  : "Add to bill of materials"}
+                  ? "Save item"
+                  : "Add to planned buys"}
             </button>
           </form>
         </div>
 
         <div className="surface-card rounded-3xl p-5 sm:p-6 lg:col-span-8">
           <div className="mb-4 flex items-center justify-between">
-            <h3 className="text-base font-bold text-ink">Bill of materials</h3>
+            <h3 className="text-base font-bold text-ink">Planned buys</h3>
             <span className="rounded-full bg-elevated px-3 py-1 text-xs font-semibold text-muted">
               {expenses.filter((e) => !e.purchased).length} planned ·{" "}
-              {expenses.filter((e) => e.purchased).length} purchased
+              {expenses.filter((e) => e.purchased).length} bought
             </span>
           </div>
 
@@ -291,7 +292,7 @@ export function GroupBudgetTab({
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line py-16 text-center text-muted">
               <Package className="mb-3 h-8 w-8 text-subtle" />
               <p className="text-sm font-bold text-ink">
-                No components planned yet
+                No planned items yet
               </p>
             </div>
           ) : (
@@ -327,10 +328,7 @@ export function GroupBudgetTab({
                       </div>
                       <div className="flex items-center justify-between border-t border-line pt-2.5">
                         {exp.purchased ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-mint/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-500">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Purchased
-                          </span>
+                          <StatusBadge variant="purchased" />
                         ) : isTreasurer ? (
                           <button
                             type="button"
@@ -376,7 +374,7 @@ export function GroupBudgetTab({
                 <table className="w-full text-left">
                   <thead>
                     <tr className="border-b border-line text-xs font-semibold text-muted">
-                      <th className="pb-3 pr-4">Component</th>
+                      <th className="pb-3 pr-4">Item</th>
                       <th className="pb-3 pr-4 text-right">Qty</th>
                       <th className="pb-3 pr-4 text-right">Subtotal</th>
                       <th className="pb-3 pl-4 text-right">Actions</th>
@@ -403,10 +401,7 @@ export function GroupBudgetTab({
                                 {exp.name}
                               </span>
                               {exp.purchased && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-mint/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-500">
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  Purchased
-                                </span>
+                                <StatusBadge variant="purchased" />
                               )}
                             </div>
                             <div className="mt-0.5 flex items-center gap-3 text-xs text-muted">
@@ -481,7 +476,7 @@ export function GroupBudgetTab({
       <Modal
         open={Boolean(purchaseTarget)}
         onClose={() => setPurchaseTarget(null)}
-        title="Confirm component purchase"
+        title="Confirm purchase"
         description={
           purchaseTarget
             ? `${purchaseTarget.name} (×${purchaseTarget.quantity || 1})`
@@ -569,10 +564,10 @@ export function GroupBudgetTab({
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Remove component"
+        title="Remove planned item"
         message={
           deleteTarget
-            ? `Remove "${deleteTarget.name}" from your bill of materials?`
+            ? `Remove "${deleteTarget.name}" from your planned buys list?`
             : ""
         }
         confirmLabel="Remove"

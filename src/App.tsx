@@ -47,6 +47,8 @@ import type {
   ProjectedExpense,
   SavingsGoal,
   SplitMode,
+  UserWallet,
+  UserWalletPayload,
   WalletSummary,
   WalletTransfer,
   WalletTransferPayload,
@@ -113,6 +115,21 @@ const GroupSettingsModal = lazy(() =>
     default: m.GroupSettingsModal,
   }))
 );
+const ManageWalletsModal = lazy(() =>
+  import("./components/modals/ManageWalletsModal").then((m) => ({
+    default: m.ManageWalletsModal,
+  }))
+);
+const ReconcileWalletModal = lazy(() =>
+  import("./components/modals/ReconcileWalletModal").then((m) => ({
+    default: m.ReconcileWalletModal,
+  }))
+);
+const ImportReceiptModal = lazy(() =>
+  import("./components/modals/ImportReceiptModal").then((m) => ({
+    default: m.ImportReceiptModal,
+  }))
+);
 const TutorialModal = lazy(() =>
   import("./components/modals/TutorialModal").then((m) => ({
     default: m.TutorialModal,
@@ -158,6 +175,7 @@ export default function App() {
   const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(
     null
   );
+  const [userWallets, setUserWallets] = useState<UserWallet[]>([]);
   const [walletTx, setWalletTx] = useState<PersonalTransaction[]>([]);
   const [walletTransfers, setWalletTransfers] = useState<WalletTransfer[]>([]);
   const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
@@ -182,6 +200,11 @@ export default function App() {
     useState<GroupTransaction | null>(null);
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [groupSettingsOpen, setGroupSettingsOpen] = useState(false);
+  const [walletsModalOpen, setWalletsModalOpen] = useState(false);
+  const [reconcileTarget, setReconcileTarget] = useState<UserWallet | null>(
+    null
+  );
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [mobileSwitcherOpen, setMobileSwitcherOpen] = useState(false);
@@ -201,13 +224,13 @@ export default function App() {
       const next = prev === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
       try {
-        localStorage.setItem("capstone-theme", next);
+        localStorage.setItem("finez-theme", next);
       } catch {
         // ignore storage error
       }
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
-        meta.setAttribute("content", next === "dark" ? "#121318" : "#F4F6FB");
+        meta.setAttribute("content", next === "dark" ? "#111319" : "#F5F7FC");
       }
       return next;
     });
@@ -231,8 +254,8 @@ export default function App() {
   useEffect(() => {
     document.title =
       route.scope === "personal"
-        ? "My Wallet · Capstone Finance"
-        : `${activeGroup?.name || "Group"} · Capstone Finance`;
+        ? "My Wallet · FinEz"
+        : `${activeGroup?.name || "Shared Fund"} · FinEz`;
   }, [route, activeGroup]);
 
   const showToast = useCallback(
@@ -277,6 +300,7 @@ export default function App() {
           api.getGroups(),
         ]);
       setWalletSummary(summaryData);
+      setUserWallets(summaryData.wallets ?? []);
       setWalletTx(txData);
       setWalletTransfers(transfersData);
       setSavingsGoals(goalsData);
@@ -366,6 +390,9 @@ export default function App() {
       quickAddOpen ||
       groupModalOpen ||
       groupSettingsOpen ||
+      walletsModalOpen ||
+      Boolean(reconcileTarget) ||
+      importModalOpen ||
       profileModalOpen ||
       tutorialOpen ||
       mobileSwitcherOpen
@@ -403,6 +430,9 @@ export default function App() {
     quickAddOpen,
     groupModalOpen,
     groupSettingsOpen,
+    walletsModalOpen,
+    reconcileTarget,
+    importModalOpen,
     profileModalOpen,
     tutorialOpen,
     mobileSwitcherOpen,
@@ -462,10 +492,10 @@ export default function App() {
 
   const handleTransferWallet = async (payload: WalletTransferPayload) => {
     try {
-      await api.addWalletTransfer(payload);
+      const created = await api.addWalletTransfer(payload);
       await refreshWalletAndGroups();
       showToast(
-        `Moved funds from ${payload.from_wallet.toUpperCase()} to ${payload.to_wallet.toUpperCase()}`
+        `Moved funds from ${created.from_wallet_name || created.from_wallet.toUpperCase()} to ${created.to_wallet_name || created.to_wallet.toUpperCase()}`
       );
     } catch (err: unknown) {
       showToast(getErrorMessage(err, "Failed to move funds"), "error");
@@ -489,15 +519,92 @@ export default function App() {
     }, "Failed to remove transfer");
   };
 
-  const handleQuickAllowance = async (wallet: WalletType = "cash") => {
+  const handleQuickAllowance = async (
+    wallet: WalletType = "cash",
+    walletId?: number
+  ) => {
     await runAction(async () => {
-      const res = await api.logQuickAllowance(wallet);
+      const res = await api.logQuickAllowance(wallet, walletId);
       setUser((prev) =>
         prev ? { ...prev, next_allowance_date: res.nextAllowanceDate } : prev
       );
       await refreshWalletAndGroups();
       showToast("Allowance logged");
     }, "Failed to log allowance");
+  };
+
+  const handleAddWallet = async (payload: UserWalletPayload) => {
+    try {
+      await api.addWallet(payload);
+      await refreshWalletAndGroups();
+      showToast(`Added "${payload.name}" wallet`);
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, "Failed to add wallet"), "error");
+      throw err;
+    }
+  };
+
+  const handleUpdateWallet = async (
+    id: number,
+    payload: Partial<UserWalletPayload>
+  ) => {
+    try {
+      await api.updateWallet(id, payload);
+      await refreshWalletAndGroups();
+      showToast("Wallet updated");
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, "Failed to update wallet"), "error");
+      throw err;
+    }
+  };
+
+  const handleDeleteWallet = async (id: number) => {
+    await runAction(async () => {
+      const res = await api.deleteWallet(id);
+      await refreshWalletAndGroups();
+      showToast(res.archived ? "Wallet archived" : "Wallet removed");
+    }, "Failed to remove wallet");
+  };
+
+  const handleReconcileWallet = async (
+    walletId: number,
+    targetBalance: number,
+    note?: string
+  ) => {
+    try {
+      const res = await api.reconcileWallet(walletId, { targetBalance, note });
+      await refreshWalletAndGroups();
+      showToast(
+        res.adjusted
+          ? "Wallet balance synced"
+          : "Wallet was already up to date"
+      );
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, "Failed to sync balance"), "error");
+      throw err;
+    }
+  };
+
+  const handleBulkImport = async (
+    items: {
+      type: "allowance" | "expense";
+      amount: number;
+      wallet_id: number;
+      category: string;
+      date: string;
+      note: string;
+    }[]
+  ) => {
+    try {
+      const res = await api.bulkImportTransactions(items);
+      await refreshWalletAndGroups();
+      showToast(
+        `Imported ${res.imported} ${res.imported === 1 ? "entry" : "entries"}`
+      );
+    } catch (err: unknown) {
+      showToast(getErrorMessage(err, "Failed to import entries"), "error");
+      throw err;
+    }
   };
 
   const handleContributeToGroup = async (payload: ContributeToGroupPayload) => {
@@ -718,8 +825,8 @@ export default function App() {
               </h1>
               <p className="text-xs text-muted">
                 {isPersonal
-                  ? "Private allowance, daily safe-to-spend, and savings pockets"
-                  : "Shared project treasury, ledger, and bill of materials"}
+                  ? "Custom wallets, daily safe-to-spend, and savings pockets"
+                  : "Shared student fund, ledger, and planned buys"}
               </p>
             </div>
           </div>
@@ -729,12 +836,12 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setGroupSettingsOpen(true)}
-                aria-label="Group settings"
-                title="Group settings"
+                aria-label="Fund settings"
+                title="Fund settings"
                 className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs font-bold text-muted shadow-xs transition-colors hover:text-ink sm:px-3"
               >
                 <Settings className="h-4 w-4 text-periwinkle" />
-                <span className="hidden md:inline">Group settings</span>
+                <span className="hidden md:inline">Fund settings</span>
               </button>
             )}
 
@@ -820,11 +927,20 @@ export default function App() {
                     userName={user.name}
                     theme={theme}
                     summary={walletSummary}
+                    wallets={userWallets}
                     obligations={obligations}
                     transactions={walletTx}
                     onOpenQuickAdd={() => openQuickAdd()}
+                    onOpenImport={() => setImportModalOpen(true)}
+                    onManageWallets={() => setWalletsModalOpen(true)}
+                    onReconcileWallet={(w) => setReconcileTarget(w)}
                     onPayGroup={openPayGroup}
-                    onLogAllowance={() => handleQuickAllowance("cash")}
+                    onLogAllowance={() =>
+                      handleQuickAllowance(
+                        userWallets[0]?.kind || "cash",
+                        userWallets[0]?.id
+                      )
+                    }
                     onOpenSettings={() => setProfileModalOpen(true)}
                     onEditTransaction={(tx) => {
                       setEditingPersonalTx(tx);
@@ -841,9 +957,11 @@ export default function App() {
                   <WalletTransactionsTab
                     transactions={walletTx}
                     transfers={walletTransfers}
+                    wallets={userWallets}
                     allowanceAmount={walletSummary?.allowanceAmount || 0}
                     allowanceCycle={walletSummary?.allowanceCycle || "weekly"}
                     onLogAllowance={handleQuickAllowance}
+                    onOpenImport={() => setImportModalOpen(true)}
                     onEdit={(tx) => {
                       setEditingPersonalTx(tx);
                       setEditingGroupTx(null);
@@ -1108,6 +1226,7 @@ export default function App() {
             onClose={() => setQuickAddOpen(false)}
             scope={route.scope}
             currentUserId={user.id}
+            wallets={userWallets}
             activeGroup={activeGroup}
             groups={groups}
             groupMembers={groupMembers}
@@ -1118,6 +1237,35 @@ export default function App() {
             onTransferWallet={handleTransferWallet}
             onContributeToGroup={handleContributeToGroup}
             onSaveGroup={handleSaveGroupTx}
+          />
+        )}
+
+        {walletsModalOpen && (
+          <ManageWalletsModal
+            open={walletsModalOpen}
+            onClose={() => setWalletsModalOpen(false)}
+            wallets={userWallets}
+            onAddWallet={handleAddWallet}
+            onUpdateWallet={handleUpdateWallet}
+            onDeleteWallet={handleDeleteWallet}
+          />
+        )}
+
+        {reconcileTarget && (
+          <ReconcileWalletModal
+            open={Boolean(reconcileTarget)}
+            wallet={reconcileTarget}
+            onClose={() => setReconcileTarget(null)}
+            onReconcile={handleReconcileWallet}
+          />
+        )}
+
+        {importModalOpen && (
+          <ImportReceiptModal
+            open={importModalOpen}
+            onClose={() => setImportModalOpen(false)}
+            wallets={userWallets}
+            onImportItems={handleBulkImport}
           />
         )}
 

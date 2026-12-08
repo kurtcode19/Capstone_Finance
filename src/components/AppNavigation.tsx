@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { formatPeso } from "./ui";
+import { FinEzLogo } from "./icons/BrandBadges";
 import type { AuthUser, GroupSummary, WalletSummary } from "../types";
 
 export type WalletTab = "overview" | "transactions" | "pockets" | "obligations";
@@ -79,7 +80,7 @@ export const GROUP_TABS: {
   },
   {
     id: "budgeting",
-    label: "Budgeting",
+    label: "Planned buys",
     icon: <Calculator className="h-4 w-4" />,
   },
   {
@@ -120,18 +121,13 @@ export function DesktopSidebar({
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
       <div className="flex h-16 items-center justify-between border-b border-line px-5">
         <div className="flex items-center gap-2.5">
-          <div
-            className={`flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
-              isPersonal
-                ? "bg-mint text-[#0E1F16]"
-                : "bg-brand-600 text-white"
-            }`}
-          >
-            <Wallet className="h-4 w-4" />
+          <FinEzLogo size={34} />
+          <div className="leading-tight">
+            <span className="text-base font-extrabold tracking-tight text-ink">
+              FinEz
+            </span>
+            <p className="text-[10px] font-semibold text-muted">Student Hub</p>
           </div>
-          <span className="text-sm font-bold tracking-tight text-ink">
-            Capstone Finance
-          </span>
         </div>
         <button
           type="button"
@@ -208,15 +204,15 @@ export function DesktopSidebar({
           )}
         </div>
 
-        {/* Group Projects Section */}
+        {/* Shared Funds Section */}
         <div>
           <div className="mb-2 flex items-center justify-between px-2.5">
-            <p className="text-xs font-semibold text-subtle">Group projects</p>
+            <p className="text-xs font-semibold text-subtle">Shared funds</p>
             <button
               type="button"
               onClick={onOpenGroupModal}
-              title="Create or join group"
-              aria-label="Create or join group"
+              title="Create or join shared fund"
+              aria-label="Create or join shared fund"
               className="flex h-6 w-6 items-center justify-center rounded-lg text-muted transition-colors hover:bg-elevated hover:text-ink"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -301,7 +297,7 @@ export function DesktopSidebar({
               className="mt-1 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-line px-3 py-2.5 text-xs font-semibold text-muted transition-colors hover:border-periwinkle hover:bg-elevated hover:text-ink"
             >
               <Plus className="h-3.5 w-3.5" />
-              Create or join group
+              New or join fund
             </button>
           </div>
         </div>
@@ -576,7 +572,7 @@ export function MobileWorkspaceSheet({
                 className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-line py-3 text-xs font-bold text-periwinkle"
               >
                 <Plus className="h-4 w-4" />
-                Create or join a group
+                Create or join a shared fund
               </button>
 
               <button

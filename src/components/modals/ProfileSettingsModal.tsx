@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { KeyRound, LogOut } from "lucide-react";
+import { Check, Copy, KeyRound, LogOut, RefreshCw, Smartphone } from "lucide-react";
 import { Modal } from "../ui";
+import { api } from "../../lib/api";
 import type { AllowanceCycle, AuthUser } from "../../types";
 
 export function ProfileSettingsModal({
@@ -26,12 +27,16 @@ export function ProfileSettingsModal({
   ) => Promise<void>;
   onLogoutAll: () => Promise<void>;
 }) {
-  const [tab, setTab] = useState<"profile" | "security">("profile");
+  const [tab, setTab] = useState<"profile" | "autolog" | "security">("profile");
   const [name, setName] = useState(user.name);
   const [amount, setAmount] = useState(String(user.allowance_amount || ""));
   const [cycle, setCycle] = useState<AllowanceCycle>(user.allowance_cycle);
   const [nextDate, setNextDate] = useState(user.next_allowance_date || "");
   const [saving, setSaving] = useState(false);
+
+  const [webhookToken, setWebhookToken] = useState("");
+  const [loadingToken, setLoadingToken] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -52,6 +57,41 @@ export function ProfileSettingsModal({
     setConfirmPassword("");
     setPwError("");
   }, [open, user]);
+
+  useEffect(() => {
+    if (!open || tab !== "autolog" || webhookToken) return;
+    setLoadingToken(true);
+    api
+      .getWebhookToken()
+      .then(({ token }) => setWebhookToken(token))
+      .catch(() => {})
+      .finally(() => setLoadingToken(false));
+  }, [open, tab, webhookToken]);
+
+  const webhookUrl = webhookToken
+    ? `${window.location.origin}/api/wallet/ingest/${webhookToken}`
+    : "";
+
+  const handleCopyWebhook = async () => {
+    if (!webhookUrl) return;
+    try {
+      await navigator.clipboard.writeText(webhookUrl);
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleRotateToken = async () => {
+    setLoadingToken(true);
+    try {
+      const { token } = await api.rotateWebhookToken();
+      setWebhookToken(token);
+    } finally {
+      setLoadingToken(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,9 +149,9 @@ export function ProfileSettingsModal({
       open={open}
       onClose={onClose}
       title="Account & allowance settings"
-      description="Configure your recurring allowance schedule or manage account security."
+      description="Manage your allowance pacing, automatic phone logging, and account security."
     >
-      <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-2xl bg-elevated p-1">
+      <div className="mb-5 grid grid-cols-3 gap-1 rounded-2xl bg-elevated p-1">
         <button
           type="button"
           onClick={() => setTab("profile")}
@@ -121,12 +161,24 @@ export function ProfileSettingsModal({
               : "text-muted hover:text-ink"
           }`}
         >
-          Profile &amp; Allowance
+          Allowance
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("autolog")}
+          className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-bold transition-all ${
+            tab === "autolog"
+              ? "bg-brand-600 text-white shadow-sm"
+              : "text-muted hover:text-ink"
+          }`}
+        >
+          <Smartphone className="h-3.5 w-3.5" />
+          Auto-log
         </button>
         <button
           type="button"
           onClick={() => setTab("security")}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-all ${
+          className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-bold transition-all ${
             tab === "security"
               ? "bg-brand-600 text-white shadow-sm"
               : "text-muted hover:text-ink"
@@ -137,7 +189,7 @@ export function ProfileSettingsModal({
         </button>
       </div>
 
-      {tab === "profile" ? (
+      {tab === "profile" && (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <label
@@ -234,7 +286,92 @@ export function ProfileSettingsModal({
             </button>
           </div>
         </form>
-      ) : (
+      )}
+
+      {tab === "autolog" && (
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-line bg-elevated/50 p-4">
+            <p className="text-xs font-bold text-ink">
+              Personal auto-capture link (free, private)
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              Send GCash, Maya, or bank SMS/notification text to this private
+              URL and FinEz parses the wallet, peso amount, and category
+              automatically.
+            </p>
+
+            <div className="mt-3 flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                aria-label="Personal auto-capture URL"
+                value={loadingToken ? "Loading link..." : webhookUrl}
+                className="field-input flex-1 font-mono text-[11px]"
+              />
+              <button
+                type="button"
+                onClick={handleCopyWebhook}
+                disabled={!webhookUrl}
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-brand-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-brand-700 disabled:opacity-50"
+              >
+                {copiedUrl ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="mt-2.5 flex items-center justify-between text-[11px] text-muted">
+              <span>Keep this link private—anyone with it can log to your wallet.</span>
+              <button
+                type="button"
+                disabled={loadingToken}
+                onClick={handleRotateToken}
+                className="inline-flex shrink-0 items-center gap-1 font-bold text-periwinkle hover:underline"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${loadingToken ? "animate-spin" : ""}`}
+                />
+                Reset link
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-line bg-surface p-3.5">
+              <p className="text-xs font-bold text-ink">iPhone Shortcuts (Free)</p>
+              <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[11px] leading-relaxed text-muted">
+                <li>Open Shortcuts → Automation → New.</li>
+                <li>Trigger: Message from GCash, Maya, or Bank.</li>
+                <li>
+                  Action: <span className="font-semibold text-ink">Get Contents of URL</span> (POST JSON{" "}
+                  <code className="font-mono">{`{"text": "Message"}`}</code>).
+                </li>
+              </ol>
+            </div>
+
+            <div className="rounded-2xl border border-line bg-surface p-3.5">
+              <p className="text-xs font-bold text-ink">Android MacroDroid (Free)</p>
+              <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[11px] leading-relaxed text-muted">
+                <li>Trigger: Notification from GCash / Maya / Bank app.</li>
+                <li>Action: HTTP Request → POST to your link above.</li>
+                <li>
+                  Body JSON: <code className="font-mono">{`{"text": "{not_text}"}`}</code>.
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "security" && (
         <div className="space-y-5">
           <form onSubmit={handlePasswordSubmit} className="space-y-3.5">
             <div className="space-y-1.5">

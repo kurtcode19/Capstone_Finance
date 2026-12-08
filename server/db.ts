@@ -3,12 +3,19 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 let dbClient: Client | null = null;
 let initPromise: Promise<void> | null = null;
 
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export const DEFAULT_USER_WALLETS = [
+  { slug: "cash", name: "Cash", kind: "cash", icon_key: "cash", color_key: "emerald", sort_order: 0 },
+  { slug: "gcash", name: "GCash", kind: "gcash", icon_key: "gcash", color_key: "sky", sort_order: 1 },
+  { slug: "maya", name: "Maya", kind: "maya", icon_key: "maya", color_key: "teal", sort_order: 2 },
+  { slug: "bank", name: "Bank", kind: "bank", icon_key: "bank", color_key: "indigo", sort_order: 3 },
+] as const;
 
 export function generateInviteCode(length = 6): string {
   const bytes = crypto.randomBytes(length);
@@ -17,6 +24,10 @@ export function generateInviteCode(length = 6): string {
     code += INVITE_ALPHABET[bytes[i] % INVITE_ALPHABET.length];
   }
   return code;
+}
+
+export function generateWebhookToken(): string {
+  return crypto.randomBytes(24).toString("hex");
 }
 
 export function getDatabaseUrl(): string {
@@ -51,6 +62,27 @@ export function resetDbForTests(): void {
     dbClient = null;
   }
   initPromise = null;
+}
+
+export async function ensureDefaultWalletsForUser(
+  userId: number,
+  db: Client = getDb()
+): Promise<void> {
+  const existing = await db.execute({
+    sql: "SELECT COUNT(*) AS cnt FROM user_wallets WHERE user_id = ?",
+    args: [userId],
+  });
+  if (Number(existing.rows[0]?.cnt || 0) > 0) return;
+
+  for (const w of DEFAULT_USER_WALLETS) {
+    await db.execute({
+      sql: `
+        INSERT OR IGNORE INTO user_wallets (user_id, slug, name, kind, icon_key, color_key, is_archived, sort_order)
+        VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+      `,
+      args: [userId, w.slug, w.name, w.kind, w.icon_key, w.color_key, w.sort_order],
+    });
+  }
 }
 
 async function migrateLegacyData(db: Client): Promise<void> {
@@ -99,7 +131,7 @@ async function migrateLegacyData(db: Client): Promise<void> {
   const groupRes = await db.execute({
     sql: `
       INSERT INTO groups (name, invite_code, funding_goal, split_mode, periodic_due_amount, created_by)
-      VALUES ('Capstone Project', ?, ?, 'equal_goal', 0, ?)
+      VALUES ('Shared Fund', ?, ?, 'equal_goal', 0, ?)
       RETURNING id
     `,
     args: [inviteCode, fundingGoal, ownerId],
@@ -174,7 +206,7 @@ async function migrateLegacyData(db: Client): Promise<void> {
   }
 
   console.log(
-    `[db] Migrated legacy single-tenant data into default group #${groupId} (${legacyMembers.length} members, ${legacyTx.length} tx, ${legacyBom.length} BOM items).`
+    `[db] Migrated legacy data into default group #${groupId} (${legacyMembers.length} members, ${legacyTx.length} tx, ${legacyBom.length} planned items).`
   );
 }
 
@@ -211,8 +243,26 @@ async function runMigrations(): Promise<void> {
       allowance_cycle TEXT NOT NULL DEFAULT 'weekly',
       next_allowance_date TEXT,
       token_version INTEGER NOT NULL DEFAULT 1,
+      webhook_token TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS user_wallets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      slug TEXT,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'cash' CHECK(kind IN ('cash', 'gcash', 'maya', 'bank')),
+      icon_key TEXT NOT NULL DEFAULT 'cash',
+      color_key TEXT NOT NULL DEFAULT 'emerald',
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_user_wallets_user_id ON user_wallets(user_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_user_wallets_user_slug
+      ON user_wallets(user_id, slug) WHERE slug IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS groups (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -277,6 +327,7 @@ async function runMigrations(): Promise<void> {
       amount REAL NOT NULL CHECK(amount > 0),
       category TEXT NOT NULL,
       wallet TEXT NOT NULL DEFAULT 'cash' CHECK(wallet IN ('cash', 'gcash', 'maya', 'bank')),
+      wallet_id INTEGER REFERENCES user_wallets(id) ON DELETE SET NULL,
       linked_group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,
       linked_group_tx_id INTEGER REFERENCES group_transactions(id) ON DELETE SET NULL,
       date TEXT NOT NULL,
@@ -292,6 +343,8 @@ async function runMigrations(): Promise<void> {
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       from_wallet TEXT NOT NULL CHECK(from_wallet IN ('cash', 'gcash', 'maya', 'bank')),
       to_wallet TEXT NOT NULL CHECK(to_wallet IN ('cash', 'gcash', 'maya', 'bank')),
+      from_wallet_id INTEGER REFERENCES user_wallets(id) ON DELETE SET NULL,
+      to_wallet_id INTEGER REFERENCES user_wallets(id) ON DELETE SET NULL,
       amount REAL NOT NULL CHECK(amount > 0),
       date TEXT NOT NULL,
       note TEXT NOT NULL DEFAULT '',
@@ -313,7 +366,7 @@ async function runMigrations(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_savings_goals_user_id ON savings_goals(user_id);
   `);
 
-  // Safe additive column migrations for existing users table
+  // Safe additive column migrations for existing tables
   const userInfo = await db.execute("PRAGMA table_info(users)");
   const userCols = new Set(userInfo.rows.map((r) => String(r.name)));
   if (!userCols.has("name")) {
@@ -331,11 +384,76 @@ async function runMigrations(): Promise<void> {
   if (!userCols.has("token_version")) {
     await db.execute("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1");
   }
+  if (!userCols.has("webhook_token")) {
+    await db.execute("ALTER TABLE users ADD COLUMN webhook_token TEXT");
+  }
+  await db.execute(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_webhook_token ON users(webhook_token) WHERE webhook_token IS NOT NULL"
+  );
+
+  const ptInfo = await db.execute("PRAGMA table_info(personal_transactions)");
+  const ptCols = new Set(ptInfo.rows.map((r) => String(r.name)));
+  if (!ptCols.has("wallet_id")) {
+    await db.execute(
+      "ALTER TABLE personal_transactions ADD COLUMN wallet_id INTEGER REFERENCES user_wallets(id) ON DELETE SET NULL"
+    );
+  }
+  await db.execute(
+    "CREATE INDEX IF NOT EXISTS idx_personal_tx_wallet_id ON personal_transactions(wallet_id)"
+  );
+
+  const wtInfo = await db.execute("PRAGMA table_info(wallet_transfers)");
+  const wtCols = new Set(wtInfo.rows.map((r) => String(r.name)));
+  if (!wtCols.has("from_wallet_id")) {
+    await db.execute(
+      "ALTER TABLE wallet_transfers ADD COLUMN from_wallet_id INTEGER REFERENCES user_wallets(id) ON DELETE SET NULL"
+    );
+  }
+  if (!wtCols.has("to_wallet_id")) {
+    await db.execute(
+      "ALTER TABLE wallet_transfers ADD COLUMN to_wallet_id INTEGER REFERENCES user_wallets(id) ON DELETE SET NULL"
+    );
+  }
 
   await db.execute(`
     UPDATE users
     SET name = substr(email, 1, instr(email, '@') - 1)
     WHERE name = '' AND instr(email, '@') > 1
+  `);
+
+  // Seed default 4 wallets for existing users and backfill wallet_id references safely
+  const allUsers = await db.execute("SELECT id FROM users");
+  for (const row of allUsers.rows) {
+    await ensureDefaultWalletsForUser(Number(row.id), db);
+  }
+
+  await db.execute(`
+    UPDATE personal_transactions
+    SET wallet_id = (
+      SELECT uw.id FROM user_wallets uw
+      WHERE uw.user_id = personal_transactions.user_id
+        AND uw.slug = personal_transactions.wallet
+      LIMIT 1
+    )
+    WHERE wallet_id IS NULL
+  `);
+
+  await db.execute(`
+    UPDATE wallet_transfers
+    SET
+      from_wallet_id = COALESCE(from_wallet_id, (
+        SELECT uw.id FROM user_wallets uw
+        WHERE uw.user_id = wallet_transfers.user_id
+          AND uw.slug = wallet_transfers.from_wallet
+        LIMIT 1
+      )),
+      to_wallet_id = COALESCE(to_wallet_id, (
+        SELECT uw.id FROM user_wallets uw
+        WHERE uw.user_id = wallet_transfers.user_id
+          AND uw.slug = wallet_transfers.to_wallet
+        LIMIT 1
+      ))
+    WHERE from_wallet_id IS NULL OR to_wallet_id IS NULL
   `);
 
   await migrateLegacyData(db);
