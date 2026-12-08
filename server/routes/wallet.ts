@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { Client, Row, Transaction } from "@libsql/client";
 import {
   addDays,
   addMonths,
@@ -77,16 +78,23 @@ export interface GroupObligation {
 
 export async function getUserWalletsWithBalances(
   userId: number,
-  includeArchived = false
+  includeArchived = false,
+  options?: {
+    executor?: Client | Transaction;
+    prefetchedTxRows?: Row[];
+    skipEnsureDefaults?: boolean;
+  }
 ): Promise<{
   wallets: UserWalletRecord[];
   walletBreakdown: Record<string, number>;
 }> {
-  const db = getDb();
-  await ensureDefaultWalletsForUser(userId, db);
+  const executor = options?.executor ?? getDb();
+  if (!options?.skipEnsureDefaults && !options?.executor) {
+    await ensureDefaultWalletsForUser(userId, getDb());
+  }
 
-  const [walletsRes, txRes, transferRes] = await Promise.all([
-    db.execute({
+  const [walletsRes, txRows, transferRes] = await Promise.all([
+    executor.execute({
       sql: `
         SELECT id, slug, name, kind, icon_key, color_key, is_archived, sort_order
         FROM user_wallets
@@ -95,11 +103,15 @@ export async function getUserWalletsWithBalances(
       `,
       args: [userId],
     }),
-    db.execute({
-      sql: "SELECT type, amount, wallet, wallet_id FROM personal_transactions WHERE user_id = ?",
-      args: [userId],
-    }),
-    db.execute({
+    options?.prefetchedTxRows
+      ? Promise.resolve(options.prefetchedTxRows)
+      : executor
+          .execute({
+            sql: "SELECT type, amount, wallet, wallet_id FROM personal_transactions WHERE user_id = ?",
+            args: [userId],
+          })
+          .then((r) => r.rows),
+    executor.execute({
       sql: "SELECT from_wallet, to_wallet, from_wallet_id, to_wallet_id, amount FROM wallet_transfers WHERE user_id = ?",
       args: [userId],
     }),
@@ -124,7 +136,7 @@ export async function getUserWalletsWithBalances(
     bank: 0,
   };
 
-  for (const t of txRes.rows) {
+  for (const t of txRows) {
     const cents = toCentavos(Number(t.amount));
     const sign = String(t.type) === "allowance" ? 1 : -1;
     const kind = String(t.wallet || "cash").toLowerCase();
@@ -603,49 +615,62 @@ walletRouter.post(
     }
 
     try {
-      const { wallets } = await getUserWalletsWithBalances(req.user!.id, true);
-      const target = wallets.find((w) => w.id === walletId);
-      if (!target) {
-        return res.status(404).json({ error: "Wallet not found." });
-      }
-
-      const currentCents = toCentavos(target.balance);
-      const targetCents = toCentavos(targetBalance);
-      const deltaCents = targetCents - currentCents;
-
-      if (deltaCents === 0) {
-        return res.json({
-          adjusted: false,
-          delta: 0,
-          newBalance: fromCentavos(currentCents),
-        });
-      }
-
-      const type = deltaCents > 0 ? "allowance" : "expense";
-      const amount = fromCentavos(Math.abs(deltaCents));
       const db = getDb();
+      await ensureDefaultWalletsForUser(req.user!.id, db);
+      const tx = await db.transaction("write");
+      try {
+        const { wallets } = await getUserWalletsWithBalances(req.user!.id, true, {
+          executor: tx,
+          skipEnsureDefaults: true,
+        });
+        const target = wallets.find((w) => w.id === walletId);
+        if (!target) {
+          await tx.rollback();
+          return res.status(404).json({ error: "Wallet not found." });
+        }
 
-      await db.execute({
-        sql: `
-          INSERT INTO personal_transactions (user_id, type, amount, category, wallet, wallet_id, date, note)
-          VALUES (?, ?, ?, 'Balance Sync', ?, ?, ?, ?)
-        `,
-        args: [
-          req.user!.id,
-          type,
-          amount,
-          target.kind,
-          target.id,
-          getTodayInManila(),
-          note,
-        ],
-      });
+        const currentCents = toCentavos(target.balance);
+        const targetCents = toCentavos(targetBalance);
+        const deltaCents = targetCents - currentCents;
 
-      res.status(201).json({
-        adjusted: true,
-        delta: fromCentavos(deltaCents),
-        newBalance: fromCentavos(targetCents),
-      });
+        if (deltaCents === 0) {
+          await tx.commit();
+          return res.json({
+            adjusted: false,
+            delta: 0,
+            newBalance: fromCentavos(currentCents),
+          });
+        }
+
+        const type = deltaCents > 0 ? "allowance" : "expense";
+        const amount = fromCentavos(Math.abs(deltaCents));
+
+        await tx.execute({
+          sql: `
+            INSERT INTO personal_transactions (user_id, type, amount, category, wallet, wallet_id, date, note)
+            VALUES (?, ?, ?, 'Balance Sync', ?, ?, ?, ?)
+          `,
+          args: [
+            req.user!.id,
+            type,
+            amount,
+            target.kind,
+            target.id,
+            getTodayInManila(),
+            note,
+          ],
+        });
+
+        await tx.commit();
+        res.status(201).json({
+          adjusted: true,
+          delta: fromCentavos(deltaCents),
+          newBalance: fromCentavos(targetCents),
+        });
+      } catch (innerErr) {
+        await tx.rollback();
+        throw innerErr;
+      }
     } catch (err: unknown) {
       console.error("Reconcile wallet error:", err);
       res.status(500).json({ error: "Failed to sync wallet balance." });
@@ -659,23 +684,26 @@ walletRouter.get("/summary", async (req: AuthenticatedRequest, res) => {
     const db = getDb();
     await ensureDefaultWalletsForUser(userId, db);
 
-    const [userRes, txRes, walletState, goalsRes, obligations] =
-      await Promise.all([
-        db.execute({
-          sql: "SELECT allowance_amount, allowance_cycle, next_allowance_date FROM users WHERE id = ?",
-          args: [userId],
-        }),
-        db.execute({
-          sql: "SELECT type, amount, category, date FROM personal_transactions WHERE user_id = ?",
-          args: [userId],
-        }),
-        getUserWalletsWithBalances(userId, false),
-        db.execute({
-          sql: "SELECT COALESCE(SUM(saved_amount), 0) AS total_saved FROM savings_goals WHERE user_id = ?",
-          args: [userId],
-        }),
-        computeUserObligations(userId),
-      ]);
+    const [userRes, txRes, goalsRes, obligations] = await Promise.all([
+      db.execute({
+        sql: "SELECT allowance_amount, allowance_cycle, next_allowance_date FROM users WHERE id = ?",
+        args: [userId],
+      }),
+      db.execute({
+        sql: "SELECT type, amount, category, date, wallet, wallet_id FROM personal_transactions WHERE user_id = ?",
+        args: [userId],
+      }),
+      db.execute({
+        sql: "SELECT COALESCE(SUM(saved_amount), 0) AS total_saved FROM savings_goals WHERE user_id = ?",
+        args: [userId],
+      }),
+      computeUserObligations(userId),
+    ]);
+
+    const walletState = await getUserWalletsWithBalances(userId, false, {
+      prefetchedTxRows: txRes.rows,
+      skipEnsureDefaults: true,
+    });
 
     let totalInflowCents = 0;
     let totalOutflowCents = 0;
@@ -951,6 +979,40 @@ walletRouter.post(
     }
 
     try {
+      const db = getDb();
+      await ensureDefaultWalletsForUser(req.user!.id, db);
+      const userWalletsRes = await db.execute({
+        sql: "SELECT id, slug, name, kind, icon_key, color_key, is_archived FROM user_wallets WHERE user_id = ? ORDER BY is_archived ASC, sort_order ASC, id ASC",
+        args: [req.user!.id],
+      });
+      const userWallets = userWalletsRes.rows.map((r) => ({
+        id: Number(r.id),
+        slug: r.slug === null ? null : String(r.slug).toLowerCase(),
+        name: String(r.name),
+        nameLower: String(r.name).toLowerCase(),
+        kind: String(r.kind) as "cash" | "gcash" | "maya" | "bank",
+        iconLower: String(r.icon_key).toLowerCase(),
+      }));
+      const walletById = new Map(userWallets.map((w) => [w.id, w]));
+
+      const matchWalletInMemory = (walletIdInput: unknown, walletHintInput: unknown) => {
+        const parsedId = parsePositiveId(walletIdInput);
+        if (parsedId) return walletById.get(parsedId) ?? null;
+        const hint =
+          typeof walletHintInput === "string"
+            ? walletHintInput.trim().toLowerCase()
+            : "";
+        if (hint) {
+          const found =
+            userWallets.find((w) => w.slug === hint || w.nameLower === hint) ||
+            userWallets.find((w) => w.iconLower === hint || w.nameLower.includes(hint)) ||
+            userWallets.find((w) => w.kind === hint);
+          if (found) return found;
+          if (!VALID_WALLETS.has(hint)) return null;
+        }
+        return userWallets[0] ?? null;
+      };
+
       const prepared: {
         type: "allowance" | "expense";
         amount: number;
@@ -981,8 +1043,7 @@ walletRouter.post(
 
         if (!Number.isFinite(amount) || amount <= 0) continue;
 
-        const resolved = await resolveUserWallet(
-          req.user!.id,
+        const resolved = matchWalletInMemory(
           item?.wallet_id,
           item?.wallet ?? "cash"
         );
@@ -1005,33 +1066,26 @@ walletRouter.post(
           .json({ error: "No valid transactions found to import." });
       }
 
-      const db = getDb();
-      const tx = await db.transaction("write");
-      try {
-        for (const p of prepared) {
-          await tx.execute({
-            sql: `
-              INSERT INTO personal_transactions (user_id, type, amount, category, wallet, wallet_id, date, note)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            `,
-            args: [
-              req.user!.id,
-              p.type,
-              p.amount,
-              p.category,
-              p.kind,
-              p.walletId,
-              p.date,
-              p.note,
-            ],
-          });
-        }
-        await tx.commit();
-        res.status(201).json({ imported: prepared.length });
-      } catch (innerErr) {
-        await tx.rollback();
-        throw innerErr;
-      }
+      await db.batch(
+        prepared.map((p) => ({
+          sql: `
+            INSERT INTO personal_transactions (user_id, type, amount, category, wallet, wallet_id, date, note)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `,
+          args: [
+            req.user!.id,
+            p.type,
+            p.amount,
+            p.category,
+            p.kind,
+            p.walletId,
+            p.date,
+            p.note,
+          ],
+        })),
+        "write"
+      );
+      res.status(201).json({ imported: prepared.length });
     } catch (err: unknown) {
       console.error("Bulk import error:", err);
       res.status(500).json({ error: "Failed to import transactions." });
@@ -1108,22 +1162,42 @@ walletRouter.patch(
         }
 
         if (linkedGroupTxId !== null) {
-          const linkedRes = await db.execute({
-            sql: "SELECT status FROM group_transactions WHERE id = ?",
-            args: [linkedGroupTxId],
-          });
-          if (
-            linkedRes.rows.length > 0 &&
-            String(linkedRes.rows[0].status) === "verified"
-          ) {
-            return res.status(403).json({
-              error:
-                "Verified shared fund transfers cannot be edited from your personal wallet. Ask the treasurer to edit it in the shared ledger.",
-            });
-          }
-
           const tx = await db.transaction("write");
           try {
+            const linkedRes = await tx.execute({
+              sql: "SELECT status FROM group_transactions WHERE id = ?",
+              args: [linkedGroupTxId],
+            });
+            if (linkedRes.rows.length > 0) {
+              if (String(linkedRes.rows[0].status) !== "pending") {
+                await tx.rollback();
+                return res.status(403).json({
+                  error:
+                    "Verified shared fund transfers cannot be edited from your personal wallet. Ask the treasurer to edit it in the shared ledger.",
+                });
+              }
+              const gUpdated = await tx.execute({
+                sql: `
+                  UPDATE group_transactions
+                  SET amount = ?, date = ?, description = ?
+                  WHERE id = ? AND status = 'pending'
+                `,
+                args: [
+                  amount,
+                  date,
+                  note || `Contribution via ${resolved.name}`,
+                  linkedGroupTxId,
+                ],
+              });
+              if ((gUpdated.rowsAffected ?? 0) === 0) {
+                await tx.rollback();
+                return res.status(403).json({
+                  error:
+                    "This transfer was verified concurrently and cannot be edited from your personal wallet.",
+                });
+              }
+            }
+
             const updated = await tx.execute({
               sql: `
                 UPDATE personal_transactions
@@ -1139,19 +1213,6 @@ walletRouter.patch(
                 note,
                 id,
                 req.user!.id,
-              ],
-            });
-            await tx.execute({
-              sql: `
-                UPDATE group_transactions
-                SET amount = ?, date = ?, description = ?
-                WHERE id = ? AND status = 'pending'
-              `,
-              args: [
-                amount,
-                date,
-                note || `Contribution via ${resolved.name}`,
-                linkedGroupTxId,
               ],
             });
             await tx.commit();
@@ -1255,30 +1316,42 @@ walletRouter.delete(
           : Number(existingRes.rows[0].linked_group_tx_id);
 
       if (linkedGroupTxId !== null) {
-        const linkedRes = await db.execute({
-          sql: "SELECT status FROM group_transactions WHERE id = ?",
-          args: [linkedGroupTxId],
-        });
-        if (
-          linkedRes.rows.length > 0 &&
-          String(linkedRes.rows[0].status) === "verified"
-        ) {
-          return res.status(403).json({
-            error:
-              "Verified shared fund transfers cannot be deleted from your personal wallet. Ask the treasurer to remove it in the shared ledger.",
-          });
-        }
-
         const tx = await db.transaction("write");
         try {
+          const linkedRes = await tx.execute({
+            sql: "SELECT status FROM group_transactions WHERE id = ?",
+            args: [linkedGroupTxId],
+          });
+          if (
+            linkedRes.rows.length > 0 &&
+            String(linkedRes.rows[0].status) !== "pending"
+          ) {
+            await tx.rollback();
+            return res.status(403).json({
+              error:
+                "Verified shared fund transfers cannot be deleted from your personal wallet. Ask the treasurer to remove it in the shared ledger.",
+            });
+          }
+
           await tx.execute({
             sql: "DELETE FROM personal_transactions WHERE id = ? AND user_id = ?",
             args: [id, req.user!.id],
           });
-          await tx.execute({
-            sql: "DELETE FROM group_transactions WHERE id = ? AND status = 'pending'",
-            args: [linkedGroupTxId],
-          });
+
+          if (linkedRes.rows.length > 0) {
+            const gDel = await tx.execute({
+              sql: "DELETE FROM group_transactions WHERE id = ? AND status = 'pending'",
+              args: [linkedGroupTxId],
+            });
+            if ((gDel.rowsAffected ?? 0) === 0) {
+              await tx.rollback();
+              return res.status(403).json({
+                error:
+                  "This transfer was verified concurrently and cannot be deleted from your personal wallet.",
+              });
+            }
+          }
+
           await tx.commit();
           return res.json({ success: true });
         } catch (innerErr) {

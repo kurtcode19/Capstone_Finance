@@ -25,5 +25,6 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "types": ["vite/client"]
-  }
+  },
+  "exclude": ["video", "dist", "node_modules"]
 }

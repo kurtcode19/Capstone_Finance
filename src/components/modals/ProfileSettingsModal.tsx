@@ -68,16 +68,26 @@ export function ProfileSettingsModal({
       .finally(() => setLoadingToken(false));
   }, [open, tab, webhookToken]);
 
-  const webhookUrl = webhookToken
-    ? `${window.location.origin}/api/wallet/ingest/${webhookToken}`
-    : "";
+  const webhookEndpoint = `${window.location.origin}/api/wallet/ingest`;
+  const [copiedToken, setCopiedToken] = useState(false);
 
   const handleCopyWebhook = async () => {
-    if (!webhookUrl) return;
+    if (!webhookEndpoint) return;
     try {
-      await navigator.clipboard.writeText(webhookUrl);
+      await navigator.clipboard.writeText(webhookEndpoint);
       setCopiedUrl(true);
       window.setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleCopyToken = async () => {
+    if (!webhookToken) return;
+    try {
+      await navigator.clipboard.writeText(webhookToken);
+      setCopiedToken(true);
+      window.setTimeout(() => setCopiedToken(false), 2000);
     } catch {
       // ignore clipboard errors
     }
@@ -300,36 +310,65 @@ export function ProfileSettingsModal({
               automatically.
             </p>
 
-            <div className="mt-3 flex items-center gap-2">
-              <input
-                type="text"
-                readOnly
-                aria-label="Personal auto-capture URL"
-                value={loadingToken ? "Loading link..." : webhookUrl}
-                className="field-input flex-1 font-mono text-[11px]"
-              />
-              <button
-                type="button"
-                onClick={handleCopyWebhook}
-                disabled={!webhookUrl}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-brand-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-brand-700 disabled:opacity-50"
-              >
-                {copiedUrl ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy
-                  </>
-                )}
-              </button>
+            <div className="mt-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  aria-label="Auto-capture endpoint URL"
+                  value={webhookEndpoint}
+                  className="field-input flex-1 font-mono text-[11px]"
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyWebhook}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-xs font-bold text-ink hover:bg-elevated"
+                >
+                  {copiedUrl ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      URL
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="password"
+                  readOnly
+                  aria-label="Personal bearer token"
+                  value={loadingToken ? "" : webhookToken}
+                  placeholder={loadingToken ? "Loading token..." : ""}
+                  className="field-input flex-1 font-mono text-[11px]"
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyToken}
+                  disabled={!webhookToken}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-brand-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {copiedToken ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Token
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             <div className="mt-2.5 flex items-center justify-between text-[11px] text-muted">
-              <span>Keep this link private—anyone with it can log to your wallet.</span>
+              <span>Send via <code className="font-mono">Authorization: Bearer &lt;token&gt;</code> header (kept out of URL logs).</span>
               <button
                 type="button"
                 disabled={loadingToken}
@@ -339,7 +378,7 @@ export function ProfileSettingsModal({
                 <RefreshCw
                   className={`h-3 w-3 ${loadingToken ? "animate-spin" : ""}`}
                 />
-                Reset link
+                Reset token
               </button>
             </div>
           </div>
@@ -348,11 +387,13 @@ export function ProfileSettingsModal({
             <div className="rounded-2xl border border-line bg-surface p-3.5">
               <p className="text-xs font-bold text-ink">iPhone Shortcuts (Free)</p>
               <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[11px] leading-relaxed text-muted">
-                <li>Open Shortcuts → Automation → New.</li>
-                <li>Trigger: Message from GCash, Maya, or Bank.</li>
+                <li>Open Shortcuts → Automation → New (GCash/Maya/Bank SMS).</li>
                 <li>
-                  Action: <span className="font-semibold text-ink">Get Contents of URL</span> (POST JSON{" "}
-                  <code className="font-mono">{`{"text": "Message"}`}</code>).
+                  Action: <span className="font-semibold text-ink">Get Contents of URL</span> (POST to endpoint above).
+                </li>
+                <li>
+                  Header <code className="font-mono">Authorization: Bearer &lt;token&gt;</code> + JSON{" "}
+                  <code className="font-mono">{`{"text": "Message"}`}</code>.
                 </li>
               </ol>
             </div>
@@ -361,9 +402,10 @@ export function ProfileSettingsModal({
               <p className="text-xs font-bold text-ink">Android MacroDroid (Free)</p>
               <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[11px] leading-relaxed text-muted">
                 <li>Trigger: Notification from GCash / Maya / Bank app.</li>
-                <li>Action: HTTP Request → POST to your link above.</li>
+                <li>Action: HTTP Request → POST to endpoint above.</li>
                 <li>
-                  Body JSON: <code className="font-mono">{`{"text": "{not_text}"}`}</code>.
+                  Header <code className="font-mono">X-FinEz-Token: &lt;token&gt;</code> + Body{" "}
+                  <code className="font-mono">{`{"text": "{not_text}"}`}</code>.
                 </li>
               </ol>
             </div>

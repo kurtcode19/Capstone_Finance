@@ -549,19 +549,22 @@ describe("Capstone Finance API — Security, Speed & Financial Integrity", () =>
     );
     assert.equal(gotyme.balance, 600);
 
-    // 5. Auto-capture webhook: fetch token, ingest raw GCash SMS, rotate token -> old token rejected
+    // 5. Auto-capture webhook: fetch token (no-store), ingest via Bearer header & legacy path, rotate -> old rejected
     const tokRes = await member.request("GET", "/api/auth/webhook-token");
     assert.equal(tokRes.status, 200);
+    assert.equal(tokRes.headers.get("cache-control"), "no-store");
+    assert.ok(tokRes.headers.get("content-security-policy")?.includes("default-src 'self'"));
     const oldToken = tokRes.data.token;
     assert.ok(oldToken.length >= 32);
 
     const anonClient = new TestClient();
     const ingest = await anonClient.request(
       "POST",
-      `/api/wallet/ingest/${oldToken}`,
+      "/api/wallet/ingest",
       {
         text: "You have paid PHP 145.50 to Jollibee via GoTyme on 2026-12-08. Ref 99213",
-      }
+      },
+      { Authorization: `Bearer ${oldToken}` }
     );
     assert.equal(ingest.status, 201);
     assert.equal(ingest.data.walletName, "GoTyme");
@@ -570,12 +573,14 @@ describe("Capstone Finance API — Security, Speed & Financial Integrity", () =>
 
     const rotated = await member.request("POST", "/api/auth/webhook-token/rotate");
     assert.equal(rotated.status, 200);
+    assert.equal(rotated.headers.get("cache-control"), "no-store");
     assert.notEqual(rotated.data.token, oldToken);
 
     const revokedAttempt = await anonClient.request(
       "POST",
-      `/api/wallet/ingest/${oldToken}`,
-      { text: "Paid PHP 50 to Store" }
+      "/api/wallet/ingest",
+      { text: "Paid PHP 50 to Store" },
+      { Authorization: `Bearer ${oldToken}` }
     );
     assert.equal(revokedAttempt.status, 401);
 

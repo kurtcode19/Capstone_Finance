@@ -60,6 +60,7 @@ function toPublicUser(profile: NonNullable<Awaited<ReturnType<typeof fetchUserPr
 }
 
 function securityHeaders(_req: Request, res: Response, next: NextFunction): void {
+  const isProd = process.env.NODE_ENV === "production";
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -67,7 +68,13 @@ function securityHeaders(_req: Request, res: Response, next: NextFunction): void
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=()"
   );
-  if (process.env.NODE_ENV === "production") {
+  res.setHeader(
+    "Content-Security-Policy",
+    isProd
+      ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+      : "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' ws: wss: http: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+  );
+  if (isProd) {
     res.setHeader(
       "Strict-Transport-Security",
       "max-age=31536000; includeSubDomains"
@@ -467,6 +474,7 @@ export function createApp() {
     "/api/auth/webhook-token",
     requireAuth,
     async (req: AuthenticatedRequest, res) => {
+      res.setHeader("Cache-Control", "no-store");
       try {
         const db = getDb();
         const rowRes = await db.execute({
@@ -498,6 +506,7 @@ export function createApp() {
     "/api/auth/webhook-token/rotate",
     requireAuth,
     async (req: AuthenticatedRequest, res) => {
+      res.setHeader("Cache-Control", "no-store");
       try {
         const db = getDb();
         const token = generateWebhookToken();
@@ -519,10 +528,16 @@ export function createApp() {
     message: "Too many auto-capture requests. Try again shortly.",
   });
 
-  // Public per-user token webhook for iPhone Shortcuts / Android MacroDroid
-  app.post("/api/wallet/ingest/:token", ingestRateLimiter, async (req, res) => {
-    const token =
+  const handleWebhookIngest = async (req: Request, res: Response) => {
+    const authHeader = req.get("authorization") || "";
+    const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
+      ? authHeader.slice(7).trim()
+      : "";
+    const headerToken = (req.get("x-finez-token") || "").trim();
+    const pathToken =
       typeof req.params.token === "string" ? req.params.token.trim() : "";
+    const token = bearerToken || headerToken || pathToken;
+
     if (!token || token.length < 24) {
       return res.status(401).json({ error: "Invalid auto-capture token." });
     }
@@ -619,7 +634,12 @@ export function createApp() {
       console.error("Webhook ingest error:", err);
       res.status(500).json({ error: "Failed to ingest transaction." });
     }
-  });
+  };
+
+  // Preferred header-authenticated webhook (Authorization: Bearer <token> or X-FinEz-Token)
+  app.post("/api/wallet/ingest", ingestRateLimiter, handleWebhookIngest);
+  // Legacy URL-token endpoint preserved for existing automations
+  app.post("/api/wallet/ingest/:token", ingestRateLimiter, handleWebhookIngest);
 
   // --- Feature Routers ---
   app.use("/api/wallet", walletRouter);

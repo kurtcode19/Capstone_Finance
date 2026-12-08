@@ -73,13 +73,15 @@ export function signAuthToken(user: AuthUser): string {
   return jwt.sign(
     { sub: user.id, email: user.email, tv: user.tokenVersion },
     getJwtSecret(),
-    { expiresIn: TOKEN_TTL_SECONDS }
+    { algorithm: "HS256", expiresIn: TOKEN_TTL_SECONDS }
   );
 }
 
 export function verifyAuthToken(token: string): AuthUser | null {
   try {
-    const payload = jwt.verify(token, getJwtSecret()) as jwt.JwtPayload;
+    const payload = jwt.verify(token, getJwtSecret(), {
+      algorithms: ["HS256"],
+    }) as jwt.JwtPayload;
     const id = Number(payload.sub);
     const email = typeof payload.email === "string" ? payload.email : "";
     const tv =
