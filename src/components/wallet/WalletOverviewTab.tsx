@@ -36,7 +36,7 @@ import type {
   WalletSummary,
 } from "../../types";
 
-const DONUT_COLORS = ["#76E5A6", "#F4E878", "#7C82F6", "#F97316", "#38BDF8", "#F472B6"];
+const DONUT_COLORS = ["#2DD4BF", "#F2D377", "#F58442", "#60A5FA", "#A78BFA", "#FB7185"];
 
 export function WalletOverviewTab({
   userName,
@@ -116,19 +116,19 @@ export function WalletOverviewTab({
             className={`flex flex-1 flex-col overflow-hidden rounded-[28px] shadow-lg transition-colors ${
               isLight
                 ? "surface-card text-ink"
-                : "bg-[#1C1E26] text-white ring-1 ring-white/10"
+                : "bg-[#111917] text-white ring-1 ring-white/10"
             }`}
           >
-            {/* Top Band: Electric Cobalt+Tangerine in Light Mode, Butter-Yellow in Dark Mode */}
+            {/* Top Band: Jewel Pine + Persimmon in Light Mode, Brushed Champagne Gold in Dark Mode */}
             <div
               className={`relative flex items-center justify-between overflow-hidden px-5 py-4 sm:px-6 ${
                 isLight
-                  ? "bg-brand-600 text-white"
-                  : "bg-butter text-[#141625]"
+                  ? "hero-pine text-white"
+                  : "hero-champagne text-[#101A17]"
               }`}
             >
               {isLight && (
-                <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-tangerine/90" />
+                <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-tangerine/85" />
               )}
               <div className="relative z-10 min-w-0">
                 <p className="truncate text-sm font-extrabold tracking-tight sm:text-base">
@@ -136,7 +136,7 @@ export function WalletOverviewTab({
                 </p>
                 <p
                   className={`mt-0.5 text-xs font-semibold ${
-                    isLight ? "text-indigo-100" : "opacity-75"
+                    isLight ? "text-emerald-100/90" : "opacity-75"
                   }`}
                 >
                   Personal Wallet · {daysLeft} {daysLeft === 1 ? "day" : "days"} left
@@ -144,11 +144,11 @@ export function WalletOverviewTab({
               </div>
               <div
                 className={`relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                  isLight ? "bg-white/20 backdrop-blur-sm" : "bg-[#141625]/10"
+                  isLight ? "bg-white/20 backdrop-blur-sm" : "bg-[#101A17]/10"
                 }`}
               >
                 <Sparkles
-                  className={`h-4 w-4 ${isLight ? "text-white" : "text-[#141625]"}`}
+                  className={`h-4 w-4 ${isLight ? "text-white" : "text-[#101A17]"}`}
                 />
               </div>
             </div>
@@ -158,7 +158,7 @@ export function WalletOverviewTab({
               <div>
                 <p
                   className={`text-xs font-medium ${
-                    isLight ? "text-muted" : "text-slate-400"
+                    isLight ? "text-muted" : "text-[#8FA49D]"
                   }`}
                 >
                   Daily safe-to-spend
@@ -181,7 +181,7 @@ export function WalletOverviewTab({
                 </div>
                 <p
                   className={`mt-1.5 text-xs ${
-                    isLight ? "text-muted" : "text-slate-400"
+                    isLight ? "text-muted" : "text-[#8FA49D]"
                   }`}
                 >
                   {summary?.nextAllowanceDate
@@ -200,7 +200,7 @@ export function WalletOverviewTab({
                 <div>
                   <p
                     className={`text-[11px] ${
-                      isLight ? "text-muted" : "text-slate-400"
+                      isLight ? "text-muted" : "text-[#8FA49D]"
                     }`}
                   >
                     Cash on hand
@@ -216,7 +216,7 @@ export function WalletOverviewTab({
                 <div>
                   <p
                     className={`text-[11px] ${
-                      isLight ? "text-muted" : "text-slate-400"
+                      isLight ? "text-muted" : "text-[#8FA49D]"
                     }`}
                   >
                     Saved
@@ -232,7 +232,7 @@ export function WalletOverviewTab({
                 <div>
                   <p
                     className={`text-[11px] ${
-                      isLight ? "text-muted" : "text-slate-400"
+                      isLight ? "text-muted" : "text-[#8FA49D]"
                     }`}
                   >
                     Shared dues
@@ -249,7 +249,7 @@ export function WalletOverviewTab({
             </div>
           </div>
 
-          {/* Vertical Tactile Action Rail (Image 1 signature) */}
+          {/* Vertical Tactile Action Rail */}
           <div className="flex w-14 shrink-0 flex-col gap-3 sm:w-16">
             <button
               type="button"
@@ -272,7 +272,7 @@ export function WalletOverviewTab({
                   : "Set allowance schedule"
               }
               aria-label="Log allowance"
-              className="flex flex-1 items-center justify-center rounded-2xl bg-mint text-[#0E1F16] shadow-sm transition-transform hover:brightness-95 active:scale-95 disabled:opacity-50"
+              className="flex flex-1 items-center justify-center rounded-2xl bg-mint text-[#081C15] shadow-sm transition-transform hover:brightness-95 active:scale-95 disabled:opacity-50"
             >
               <CalendarPlus className="h-5 w-5" />
             </button>
@@ -281,18 +281,19 @@ export function WalletOverviewTab({
               onClick={onOpenImport}
               title="Paste SMS receipt or upload CSV"
               aria-label="Paste receipt or upload CSV"
-              className="flex flex-1 items-center justify-center rounded-2xl bg-periwinkle text-white shadow-sm transition-transform hover:brightness-105 active:scale-95"
+              className="flex flex-1 items-center justify-center rounded-2xl bg-periwinkle text-[var(--accent-link-ink)] shadow-sm transition-transform hover:brightness-105 active:scale-95"
             >
               <ClipboardPaste className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        {/* Cobalt Allowance & Runway Card (Inspired by Image 2's cobalt ring card) */}
-        <div className="relative flex flex-col justify-between overflow-hidden rounded-[28px] bg-brand-600 p-6 text-white shadow-lg lg:col-span-5">
-          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-tangerine/35 blur-2xl" />
+        {/* Deep Botanical Allowance & Runway Card */}
+        <div className="hero-runway relative flex flex-col justify-between overflow-hidden rounded-[28px] p-6 text-white lg:col-span-5">
+          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-tangerine/30 blur-2xl" />
+          <div className="pointer-events-none absolute -bottom-16 -left-10 h-36 w-36 rounded-full bg-mint/15 blur-2xl" />
           <div className="relative z-10 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-semibold text-indigo-100">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-100/90">
               <CalendarClock className="h-4 w-4 text-butter" />
               <span>Allowance runway</span>
             </div>
@@ -310,11 +311,11 @@ export function WalletOverviewTab({
               percentage={allowanceRingPct}
               size={64}
               strokeWidth={6}
-              trackColor="rgba(255,255,255,0.22)"
-              progressColor="#76E5A6"
+              trackColor="rgba(255,255,255,0.2)"
+              progressColor="#5CE6A0"
             />
             <div className="min-w-0">
-              <p className="text-xs text-indigo-100/85">
+              <p className="text-xs text-emerald-100/85">
                 {allowanceAmount > 0
                   ? `Recurring ${summary?.allowanceCycle || "weekly"} allowance`
                   : "Spendable pool"}
@@ -324,7 +325,7 @@ export function WalletOverviewTab({
                   ? formatPeso(allowanceAmount, 0)
                   : formatPeso(spendablePool, 0)}
               </p>
-              <p className="mt-0.5 text-xs text-indigo-100/80">
+              <p className="mt-0.5 text-xs text-emerald-100/75">
                 {formatPeso(spendablePool, 0)} free after savings &amp; dues
               </p>
             </div>
@@ -336,7 +337,7 @@ export function WalletOverviewTab({
                 type="button"
                 disabled={loggingAllowance}
                 onClick={handleLogAllowanceClick}
-                className="w-full rounded-2xl bg-white py-2.5 text-xs font-bold text-brand-700 shadow-sm transition-all hover:bg-indigo-50 active:scale-[0.99] disabled:opacity-50"
+                className="w-full rounded-2xl bg-white py-2.5 text-xs font-bold text-brand-700 shadow-sm transition-all hover:bg-brand-50 active:scale-[0.99] disabled:opacity-50"
               >
                 {loggingAllowance
                   ? "Logging allowance..."
@@ -497,8 +498,8 @@ export function WalletOverviewTab({
                       x2="0"
                       y2="1"
                     >
-                      <stop offset="5%" stopColor="#7C82F6" stopOpacity={0.32} />
-                      <stop offset="95%" stopColor="#7C82F6" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#2DD4BF" stopOpacity={0.32} />
+                      <stop offset="95%" stopColor="#2DD4BF" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
@@ -539,13 +540,13 @@ export function WalletOverviewTab({
                     type="monotone"
                     dataKey="amount"
                     name="Spent"
-                    stroke="#7C82F6"
+                    stroke="#2DD4BF"
                     strokeWidth={3}
                     fill="url(#personalSpendFill)"
                     activeDot={{
                       r: 6,
-                      fill: isLight ? "#4640DE" : "#76E5A6",
-                      stroke: isLight ? "#FFFFFF" : "#1C1E26",
+                      fill: isLight ? "#0D5C54" : "#F2D377",
+                      stroke: isLight ? "#FFFFFF" : "#111917",
                       strokeWidth: 2,
                     }}
                   />

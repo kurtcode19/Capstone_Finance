@@ -172,7 +172,7 @@ export function GroupLedgerTab({
                     type="button"
                     disabled={verifyingTxId === t.id}
                     onClick={() => handleVerifyAction(t.id, "verify")}
-                    className="inline-flex items-center gap-1 rounded-xl bg-mint px-3 py-1.5 text-xs font-bold text-[#0E1F16] hover:brightness-95 disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-xl bg-mint px-3 py-1.5 text-xs font-bold text-[#081C15] hover:brightness-95 disabled:opacity-50"
                   >
                     <Check className="h-3.5 w-3.5" />
                     Verify

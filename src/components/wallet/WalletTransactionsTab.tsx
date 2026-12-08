@@ -146,7 +146,7 @@ export function WalletTransactionsTab({
               type="button"
               disabled={loggingAllowance}
               onClick={handleQuickAllowance}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl bg-mint px-4 py-2.5 text-xs font-bold text-[#0E1F16] transition-all hover:brightness-95 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl bg-mint px-4 py-2.5 text-xs font-bold text-[#081C15] transition-all hover:brightness-95 disabled:opacity-50"
             >
               <CalendarPlus className="h-4 w-4" />
               {loggingAllowance ? "Logging..." : "Log allowance"}

@@ -298,7 +298,7 @@ export function WalletPocketsTab({
             <button
               type="submit"
               disabled={savingGoal}
-              className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-mint py-2.5 text-sm font-bold text-[#0E1F16] transition-all hover:brightness-95 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-mint py-2.5 text-sm font-bold text-[#081C15] transition-all hover:brightness-95 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               {savingGoal

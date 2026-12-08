@@ -230,7 +230,7 @@ export default function App() {
       }
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
-        meta.setAttribute("content", next === "dark" ? "#111319" : "#F5F7FC");
+        meta.setAttribute("content", next === "dark" ? "#0A0F0E" : "#F3F6F3");
       }
       return next;
     });
@@ -801,7 +801,7 @@ export default function App() {
               <span
                 className={`flex h-5 w-5 items-center justify-center rounded-full ${
                   isPersonal
-                    ? "bg-mint text-[#0E1F16]"
+                    ? "bg-mint text-[#081C15]"
                     : "bg-brand-600 text-white"
                 }`}
               >
@@ -1018,7 +1018,7 @@ export default function App() {
               <>
                 {groupLoading && !activeGroup ? (
                   <div className="flex h-64 items-center justify-center">
-                    <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+                    <Loader2 className="h-6 w-6 animate-spin text-brand-600" />
                   </div>
                 ) : activeGroup ? (
                   <>

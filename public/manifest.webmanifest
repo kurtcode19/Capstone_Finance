@@ -4,8 +4,8 @@
   "description": "Effortless student wallet, allowance pacing, and shared funds tracker.",
   "start_url": "/wallet/overview",
   "display": "standalone",
-  "background_color": "#111319",
-  "theme_color": "#111319",
+  "background_color": "#0A0F0E",
+  "theme_color": "#0A0F0E",
   "icons": [
     {
       "src": "/favicon.svg",

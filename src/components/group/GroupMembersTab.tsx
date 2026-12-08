@@ -244,7 +244,7 @@ export function GroupMembersTab({
                           <button
                             type="button"
                             onClick={() => handleSaveRename(m.id)}
-                            className="rounded-xl bg-mint p-2 text-[#0E1F16]"
+                            className="rounded-xl bg-mint p-2 text-[#081C15]"
                           >
                             <Check className="h-3.5 w-3.5" />
                           </button>

@@ -277,7 +277,7 @@ export function GroupSettingsModal({
                       type="button"
                       disabled={transferring || !transferTargetId}
                       onClick={handleTransfer}
-                      className="shrink-0 rounded-xl bg-periwinkle px-3.5 py-2.5 text-xs font-bold text-white hover:brightness-105 disabled:opacity-50"
+                      className="shrink-0 rounded-xl bg-periwinkle px-3.5 py-2.5 text-xs font-bold text-[var(--accent-link-ink)] hover:brightness-105 disabled:opacity-50"
                     >
                       {transferring ? "Transferring..." : "Transfer"}
                     </button>

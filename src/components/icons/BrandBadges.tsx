@@ -167,8 +167,8 @@ export function FinEzLogo({
           y2="60"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stopColor="#5B56E8" />
-          <stop offset="100%" stopColor="#352EC4" />
+          <stop offset="0%" stopColor="#0F766E" />
+          <stop offset="100%" stopColor="#07332F" />
         </linearGradient>
         <linearGradient
           id="finez-logo-dot"
@@ -178,8 +178,8 @@ export function FinEzLogo({
           y2="49"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stopColor="#8DF3B8" />
-          <stop offset="100%" stopColor="#4ADE80" />
+          <stop offset="0%" stopColor="#5CE6A0" />
+          <stop offset="100%" stopColor="#F2D377" />
         </linearGradient>
       </defs>
       <rect width="64" height="64" rx="18" fill="url(#finez-logo-bg)" />

@@ -29,11 +29,11 @@ export type RouteState =
   | { scope: "group"; groupId: number; tab: GroupTab };
 
 export const GROUP_DOT_COLORS = [
-  "bg-indigo-500",
-  "bg-amber-500",
-  "bg-violet-500",
-  "bg-sky-500",
-  "bg-rose-500",
+  "bg-teal-400",
+  "bg-amber-400",
+  "bg-orange-400",
+  "bg-sky-400",
+  "bg-rose-400",
 ];
 
 export const PERSONAL_TABS: {
@@ -325,7 +325,7 @@ export function DesktopSidebar({
             onClick={onOpenProfileModal}
             className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition-opacity hover:opacity-85"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-butter text-xs font-extrabold text-[#141625]">
+            <div className="hero-champagne flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-extrabold text-[#101A17]">
               {user.name.charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
@@ -403,8 +403,8 @@ export function MobileBottomDock({
                 ? theme === "light"
                   ? "bg-brand-600 text-white"
                   : isPersonal
-                    ? "bg-mint text-[#0E1F16]"
-                    : "bg-periwinkle text-white"
+                    ? "bg-mint text-[#081C15]"
+                    : "bg-periwinkle text-[var(--accent-link-ink)]"
                 : ""
             }`}
           >
@@ -434,7 +434,7 @@ export function MobileBottomDock({
               theme === "light"
                 ? "bg-tangerine text-white"
                 : isPersonal
-                  ? "bg-butter text-[#141625]"
+                  ? "hero-champagne text-[#101A17]"
                   : "bg-brand-600 text-white"
             }`}
           >

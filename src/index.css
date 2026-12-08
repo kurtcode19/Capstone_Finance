@@ -12,88 +12,96 @@
   --color-subtle: var(--text-subtle);
   --color-line: var(--border-line);
 
-  --color-brand-50: #EEF0FF;
-  --color-brand-100: #E0E3FF;
-  --color-brand-200: #C3C8FF;
-  --color-brand-500: #5B56E8;
-  --color-brand-600: #4640DE;
-  --color-brand-700: #3730C4;
+  /* Primary Jewel Pine-Emerald Scale (WCAG AAA with white on 600/700) */
+  --color-brand-50: #ECFDF5;
+  --color-brand-100: #D1FAE5;
+  --color-brand-200: #A7F3D0;
+  --color-brand-500: #0F766E;
+  --color-brand-600: #0D5C54;
+  --color-brand-700: #09453F;
 
-  --color-mint: #76E5A6;
-  --color-butter: #F4E878;
-  --color-periwinkle: #7C82F6;
-  --color-tangerine: #F97316;
+  /* Curated Split-Complementary Accents */
+  --color-mint: #5CE6A0;
+  --color-butter: #F2D377;
+  --color-periwinkle: var(--accent-link);
+  --color-tangerine: #F58442;
 }
 
 :root,
 [data-theme="dark"] {
-  --bg-canvas: #121318;
-  --bg-surface: #1C1E26;
-  --bg-elevated: #242733;
-  --bg-hover: #2A2E3C;
-  --text-ink: #F8FAFC;
-  --text-muted: #98A0B8;
-  --text-subtle: #687089;
-  --border-line: #2B2F3D;
-  --border-strong: #383D4F;
+  /* Deep Pine-Obsidian Tinted Neutrals (Hue ~165deg) */
+  --bg-canvas: #0A0F0E;
+  --bg-surface: #111917;
+  --bg-elevated: #182320;
+  --bg-hover: #1F2E2A;
+  --text-ink: #F2F7F5;
+  --text-muted: #8FA49D;
+  --text-subtle: #5D726B;
+  --border-line: #1F2D29;
+  --border-strong: #2C3F39;
 
-  --accent-primary: #76E5A6;
-  --accent-primary-ink: #0E1F16;
-  --accent-group: #7C82F6;
+  --accent-primary: #5CE6A0;
+  --accent-primary-ink: #081C15;
+  --accent-link: #2DD4BF;
+  --accent-link-ink: #071A17;
+  --accent-group: #0D5C54;
   --accent-group-ink: #FFFFFF;
-  --accent-warm: #F4E878;
-  --accent-warm-ink: #17181E;
+  --accent-warm: #F2D377;
+  --accent-warm-ink: #101A17;
 
-  --card-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.45);
-  --dock-bg: rgba(28, 30, 38, 0.94);
-  --dock-border: rgba(255, 255, 255, 0.1);
-  --dock-ink: #F8FAFC;
-  --dock-muted: #94A3B8;
-  --dock-shadow: 0 18px 40px -10px rgb(0 0 0 / 0.65);
-  --chart-grid: #272B38;
-  --chart-tick: #8B93AB;
-  --chart-tooltip-bg: #FFFFFF;
-  --chart-tooltip-text: #121318;
-  --input-bg: #171920;
-  --input-border: #2F3444;
-  --input-focus: #7C82F6;
-  --input-focus-ring: rgba(124, 130, 246, 0.2);
+  --card-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.58), inset 0 1px 0 rgb(255 255 255 / 0.045);
+  --dock-bg: rgba(17, 25, 23, 0.92);
+  --dock-border: rgba(92, 230, 160, 0.12);
+  --dock-ink: #F2F7F5;
+  --dock-muted: #859B94;
+  --dock-shadow: 0 18px 42px -10px rgb(0 0 0 / 0.72);
+  --chart-grid: #1C2925;
+  --chart-tick: #7E968E;
+  --chart-tooltip-bg: #F2F7F5;
+  --chart-tooltip-text: #0A0F0E;
+  --input-bg: #0D1412;
+  --input-border: #23332E;
+  --input-focus: #2DD4BF;
+  --input-focus-ring: rgba(45, 212, 191, 0.2);
 
   color-scheme: dark;
 }
 
 [data-theme="light"] {
-  --bg-canvas: #F4F6FB;
+  /* Botanical Alabaster Paper Neutrals (Hue ~150deg) */
+  --bg-canvas: #F3F6F3;
   --bg-surface: #FFFFFF;
-  --bg-elevated: #F1F3FA;
-  --bg-hover: #E8ECFA;
-  --text-ink: #141625;
-  --text-muted: #5A617B;
-  --text-subtle: #858CA6;
-  --border-line: #E3E7F2;
-  --border-strong: #CFD6EC;
+  --bg-elevated: #E9F0EC;
+  --bg-hover: #DDE7E1;
+  --text-ink: #0E1C17;
+  --text-muted: #4D625B;
+  --text-subtle: #788E86;
+  --border-line: #DCE5E0;
+  --border-strong: #C3D3CB;
 
-  --accent-primary: #4640DE;
+  --accent-primary: #0D5C54;
   --accent-primary-ink: #FFFFFF;
-  --accent-group: #4640DE;
+  --accent-link: #0D6B62;
+  --accent-link-ink: #FFFFFF;
+  --accent-group: #0D5C54;
   --accent-group-ink: #FFFFFF;
-  --accent-warm: #F97316;
+  --accent-warm: #F58442;
   --accent-warm-ink: #FFFFFF;
 
-  --card-shadow: 0 12px 32px -14px rgb(34 41 82 / 0.1);
+  --card-shadow: 0 12px 32px -14px rgb(13 54 44 / 0.11);
   --dock-bg: rgba(255, 255, 255, 0.94);
-  --dock-border: rgba(20, 22, 37, 0.08);
-  --dock-ink: #141625;
-  --dock-muted: #646B85;
-  --dock-shadow: 0 14px 36px -8px rgb(34 41 82 / 0.18);
-  --chart-grid: #EAEEF7;
-  --chart-tick: #737B97;
-  --chart-tooltip-bg: #4640DE;
+  --dock-border: rgba(14, 28, 23, 0.08);
+  --dock-ink: #0E1C17;
+  --dock-muted: #586E66;
+  --dock-shadow: 0 14px 36px -8px rgb(13 54 44 / 0.16);
+  --chart-grid: #E3ECE7;
+  --chart-tick: #5E756D;
+  --chart-tooltip-bg: #0D5C54;
   --chart-tooltip-text: #FFFFFF;
   --input-bg: #FFFFFF;
-  --input-border: #D5DCF0;
-  --input-focus: #4640DE;
-  --input-focus-ring: rgba(70, 64, 222, 0.14);
+  --input-border: #CBD9D2;
+  --input-focus: #0D5C54;
+  --input-focus-ring: rgba(13, 92, 84, 0.15);
 
   color-scheme: light;
 }
@@ -127,6 +135,22 @@
 .surface-elevated {
   background-color: var(--bg-elevated);
   border: 1px solid var(--border-line);
+}
+
+/* Signature Layered Jewel-Pine & Botanical Hero Surfaces */
+.hero-pine {
+  background: linear-gradient(135deg, #0F6A60 0%, #0A4A43 52%, #07332F 100%);
+  box-shadow: 0 18px 38px -14px rgb(7 51 47 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+
+.hero-runway {
+  background: linear-gradient(142deg, #0E5852 0%, #093C40 58%, #07282E 100%);
+  box-shadow: 0 18px 38px -14px rgb(7 40 46 / 0.52), inset 0 1px 0 rgb(255 255 255 / 0.13);
+}
+
+.hero-champagne {
+  background: linear-gradient(135deg, #F5DA84 0%, #EBC75E 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45);
 }
 
 .num {

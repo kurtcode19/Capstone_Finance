@@ -35,7 +35,7 @@ import type {
   GroupTransaction,
 } from "../../types";
 
-const CHART_COLORS = ["#76E5A6", "#7C82F6", "#F4E878", "#F97316", "#38BDF8"];
+const CHART_COLORS = ["#2DD4BF", "#F2D377", "#F58442", "#60A5FA", "#A78BFA"];
 
 export function GroupOverviewTab({
   group,
@@ -108,10 +108,10 @@ export function GroupOverviewTab({
     <div className="space-y-6">
       {/* Top Hero Row: Cobalt/Tangerine Virtual Treasury Card + Goal Ring Module */}
       <div className="grid gap-5 lg:grid-cols-12">
-        {/* Shared Treasury Card (Inspired by Image 2's cobalt+tangerine card + Image 1's clean hierarchy) */}
-        <div className="relative overflow-hidden rounded-[28px] bg-brand-600 p-6 text-white shadow-lg sm:p-7 lg:col-span-7">
+        {/* Shared Treasury Card */}
+        <div className="hero-pine relative overflow-hidden rounded-[28px] p-6 text-white sm:p-7 lg:col-span-7">
           <div className="pointer-events-none absolute -right-14 -top-14 h-48 w-48 rounded-full bg-tangerine/85" />
-          <div className="pointer-events-none absolute -bottom-20 right-16 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute -bottom-20 right-16 h-40 w-40 rounded-full bg-mint/15 blur-2xl" />
 
           <div className="relative z-10 flex flex-col justify-between space-y-6">
             <div>
@@ -120,12 +120,12 @@ export function GroupOverviewTab({
                   <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 backdrop-blur-sm">
                     <Users className="h-4 w-4 text-white" />
                   </span>
-                  <span className="text-xs font-bold text-indigo-100">
+                  <span className="text-xs font-bold text-emerald-100/90">
                     Shared fund balance
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-[#141625]/30 px-3 py-1 text-[11px] font-bold capitalize text-white backdrop-blur-sm">
+                  <span className="rounded-full bg-[#071F1C]/40 px-3 py-1 text-[11px] font-bold capitalize text-white backdrop-blur-sm">
                     {group.role}
                   </span>
                   <button
@@ -133,7 +133,7 @@ export function GroupOverviewTab({
                     onClick={onOpenGroupSettings}
                     aria-label="Group settings"
                     title="Group settings"
-                    className="flex h-7 w-7 items-center justify-center rounded-full bg-[#141625]/30 text-white backdrop-blur-sm transition-colors hover:bg-[#141625]/50"
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-[#071F1C]/40 text-white backdrop-blur-sm transition-colors hover:bg-[#071F1C]/60"
                   >
                     <Settings className="h-3.5 w-3.5" />
                   </button>
@@ -151,7 +151,7 @@ export function GroupOverviewTab({
                   <ArrowDownLeft className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="text-[11px] text-indigo-100/80">Verified pool</p>
+                  <p className="text-[11px] text-emerald-100/80">Verified pool</p>
                   <p className="num text-sm font-extrabold text-white">
                     {formatPeso(totalContributions)}
                   </p>
@@ -163,7 +163,7 @@ export function GroupOverviewTab({
                   <ArrowUpRight className="h-4 w-4" />
                 </span>
                 <div>
-                  <p className="text-[11px] text-indigo-100/80">Total spent</p>
+                  <p className="text-[11px] text-emerald-100/80">Total spent</p>
                   <p className="num text-sm font-extrabold text-white">
                     {formatPeso(totalExpenses)}
                   </p>
@@ -174,7 +174,7 @@ export function GroupOverviewTab({
                 <button
                   type="button"
                   onClick={onNavigateLedger}
-                  className="flex items-center gap-2 rounded-2xl bg-[#141625]/35 px-3.5 py-2 text-left backdrop-blur-sm transition-colors hover:bg-[#141625]/50"
+                  className="flex items-center gap-2 rounded-2xl bg-[#071F1C]/45 px-3.5 py-2 text-left backdrop-blur-sm transition-colors hover:bg-[#071F1C]/65"
                 >
                   <Clock className="h-4 w-4 text-butter" />
                   <div>
@@ -196,13 +196,13 @@ export function GroupOverviewTab({
           className={`flex flex-col justify-between rounded-[28px] p-6 shadow-lg transition-colors lg:col-span-5 ${
             isLight
               ? "surface-card text-ink"
-              : "bg-[#1C1E26] text-white ring-1 ring-white/10"
+              : "bg-[#111917] text-white ring-1 ring-white/10"
           }`}
         >
           <div className="flex items-center justify-between gap-2">
             <p
               className={`text-xs font-semibold ${
-                isLight ? "text-muted" : "text-slate-300"
+                isLight ? "text-muted" : "text-[#8FA49D]"
               }`}
             >
               Funding goal progress
@@ -214,7 +214,7 @@ export function GroupOverviewTab({
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
                   isLight
                     ? "bg-elevated text-ink hover:opacity-85"
-                    : "bg-white/10 text-slate-200 hover:bg-white/20"
+                    : "bg-white/10 text-emerald-50 hover:bg-white/20"
                 }`}
               >
                 <Pencil className="h-3 w-3" />
@@ -228,7 +228,7 @@ export function GroupOverviewTab({
                 className={`rounded-full p-1.5 ${
                   isLight
                     ? "bg-elevated text-muted hover:text-ink"
-                    : "bg-white/10 text-slate-300 hover:bg-white/20"
+                    : "bg-white/10 text-emerald-100 hover:bg-white/20"
                 }`}
               >
                 <X className="h-3.5 w-3.5" />
@@ -262,7 +262,7 @@ export function GroupOverviewTab({
                 className={`inline-flex items-center gap-1 rounded-xl px-3.5 py-2.5 text-xs font-bold disabled:opacity-50 ${
                   isLight
                     ? "bg-brand-600 text-white hover:bg-brand-700"
-                    : "bg-mint text-[#0E1F16] hover:brightness-95"
+                    : "bg-mint text-[#081C15] hover:brightness-95"
                 }`}
               >
                 <Check className="h-3.5 w-3.5" />
@@ -275,14 +275,14 @@ export function GroupOverviewTab({
                 percentage={progressPct}
                 size={68}
                 strokeWidth={6}
-                trackColor={isLight ? "#E6E9F4" : "rgba(255,255,255,0.12)"}
-                progressColor={isLight ? "#4640DE" : "#76E5A6"}
+                trackColor={isLight ? "#DCE5E0" : "rgba(255,255,255,0.12)"}
+                progressColor={isLight ? "#0D5C54" : "#5CE6A0"}
                 labelClassName={isLight ? "text-ink" : "text-white"}
               />
               <div className="min-w-0">
                 <p
                   className={`text-xs ${
-                    isLight ? "text-muted" : "text-slate-400"
+                    isLight ? "text-muted" : "text-[#8FA49D]"
                   }`}
                 >
                   Target pool
@@ -296,7 +296,7 @@ export function GroupOverviewTab({
                 </p>
                 <p
                   className={`mt-0.5 text-xs ${
-                    isLight ? "text-muted" : "text-slate-400"
+                    isLight ? "text-muted" : "text-[#8FA49D]"
                   }`}
                 >
                   {remainingToGoal > 0
@@ -315,7 +315,7 @@ export function GroupOverviewTab({
             className={`inline-flex w-full items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-extrabold transition-all active:scale-[0.99] ${
               isLight
                 ? "bg-brand-600 text-white hover:bg-brand-700"
-                : "bg-butter text-[#141625] hover:brightness-95"
+                : "hero-champagne text-[#101A17] hover:brightness-95"
             }`}
           >
             <Plus className="h-4 w-4" />
@@ -381,7 +381,7 @@ export function GroupOverviewTab({
                     }
                   />
                   <Tooltip
-                    cursor={{ fill: "rgba(124, 130, 246, 0.08)" }}
+                    cursor={{ fill: "rgba(45, 212, 191, 0.09)" }}
                     formatter={(v: any) => formatPeso(Number(v))}
                     contentStyle={{
                       borderRadius: "14px",
@@ -398,7 +398,7 @@ export function GroupOverviewTab({
                     <Bar
                       dataKey="total_contribution"
                       name="Contributed"
-                      fill="#76E5A6"
+                      fill="#5CE6A0"
                       radius={[10, 10, 4, 4]}
                       barSize={28}
                     />
@@ -469,8 +469,8 @@ export function GroupOverviewTab({
                       x2="0"
                       y2="1"
                     >
-                      <stop offset="5%" stopColor="#7C82F6" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#7C82F6" stopOpacity={0} />
+                      <stop offset="5%" stopColor="#2DD4BF" stopOpacity={0.34} />
+                      <stop offset="95%" stopColor="#2DD4BF" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
@@ -516,13 +516,13 @@ export function GroupOverviewTab({
                     type="monotone"
                     dataKey="amount"
                     name="Contributions"
-                    stroke="#7C82F6"
+                    stroke="#2DD4BF"
                     strokeWidth={3}
                     fill="url(#groupInflowFill)"
                     activeDot={{
                       r: 6,
-                      fill: "#F97316",
-                      stroke: isLight ? "#FFFFFF" : "#1C1E26",
+                      fill: "#F58442",
+                      stroke: isLight ? "#FFFFFF" : "#111917",
                       strokeWidth: 2,
                     }}
                   />

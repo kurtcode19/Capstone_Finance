@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
     <linearGradient id="finez-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#5B56E8"/>
-      <stop offset="100%" stop-color="#352EC4"/>
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="100%" stop-color="#07332F"/>
     </linearGradient>
-    <linearGradient id="finez-accent" x1="18" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#8DF3B8"/>
-      <stop offset="100%" stop-color="#4ADE80"/>
+    <linearGradient id="finez-accent" x1="36" y1="38" x2="49" y2="49" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5CE6A0"/>
+      <stop offset="100%" stop-color="#F2D377"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="18" fill="url(#finez-bg)"/>

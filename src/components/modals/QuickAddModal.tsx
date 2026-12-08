@@ -309,7 +309,7 @@ export function QuickAddModal({
               }}
               className={`rounded-xl py-2 text-xs font-bold transition-all ${
                 personalMode === "allowance"
-                  ? "bg-mint text-[#0E1F16] shadow-sm"
+                  ? "bg-mint text-[#081C15] shadow-sm"
                   : "text-muted hover:text-ink"
               }`}
             >
@@ -325,7 +325,7 @@ export function QuickAddModal({
               }}
               className={`rounded-xl py-2 text-xs font-bold transition-all disabled:opacity-40 ${
                 personalMode === "move"
-                  ? "bg-butter text-[#141625] shadow-sm"
+                  ? "bg-butter text-[#101A17] shadow-sm"
                   : "text-muted hover:text-ink"
               }`}
             >
@@ -343,7 +343,7 @@ export function QuickAddModal({
               disabled={groups.length === 0}
               className={`inline-flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-bold transition-all disabled:opacity-40 ${
                 personalMode === "pay_group"
-                  ? "bg-periwinkle text-white shadow-sm"
+                  ? "bg-periwinkle text-[var(--accent-link-ink)] shadow-sm"
                   : "text-muted hover:text-ink"
               }`}
             >
@@ -363,7 +363,7 @@ export function QuickAddModal({
               }}
               className={`rounded-xl py-2 text-sm font-bold transition-all ${
                 groupType === "contribution"
-                  ? "bg-mint text-[#0E1F16] shadow-sm"
+                  ? "bg-mint text-[#081C15] shadow-sm"
                   : "text-muted hover:text-ink"
               }`}
             >
